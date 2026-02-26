@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from app.api.routes import chat
+from app.api.routes import chat, transcription
 
 app = FastAPI(
     title="FastAPI LLM Template",
@@ -9,6 +9,7 @@ app = FastAPI(
 )
 
 app.include_router(chat.router, prefix="/chat", tags=["chat"])
+app.include_router(transcription.router, prefix="/transcribe", tags=["transcription"])
 
 
 @app.exception_handler(Exception)
