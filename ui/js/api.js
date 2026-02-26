@@ -63,9 +63,13 @@ async function uploadAudio(sessionId, file) {
 /**
  * Trigger an AI feature run on a transcript
  */
-async function runFeature(sessionId, featureName) {
+async function runFeature(sessionId, featureName, templateId = null) {
     // Feature name should be one of: analysis, summary, documentation, transcription
-    const response = await fetch(`${API_BASE_URL}/${sessionId}/run-feature?feature=${featureName}`, {
+    let url = `${API_BASE_URL}/${sessionId}/run-feature?feature=${featureName}`;
+    if (templateId) {
+        url += `&template_id=${templateId}`;
+    }
+    const response = await fetch(url, {
         method: 'POST'
     });
     return handleResponse(response);
@@ -93,6 +97,14 @@ async function getArtifacts(sessionId, type = null) {
     return handleResponse(response);
 }
 
+/**
+ * Fetch all available templates
+ */
+async function getTemplates() {
+    const response = await fetch('/templates/');
+    return handleResponse(response);
+}
+
 // Export for global usage if needed (though just linking script works for this simple MVP)
 window.EmpathyAPI = {
     getSessions,
@@ -101,5 +113,6 @@ window.EmpathyAPI = {
     uploadAudio,
     runFeature,
     getTranscript,
-    getArtifacts
+    getArtifacts,
+    getTemplates
 };

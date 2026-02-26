@@ -13,6 +13,7 @@ const uploadProgress = document.getElementById('upload-progress');
 const processingModal = document.getElementById('processingModal');
 const artifactTabs = document.getElementById('artifact-tabs');
 const artifactContent = document.getElementById('artifact-content');
+const templateSelect = document.getElementById('template-select');
 
 let currentSession = null;
 let currentTranscript = null;
@@ -39,6 +40,7 @@ async function loadSessionDetails() {
         // Only load artifacts if transcription is completed (implied by status)
         if (currentSession.status === 'transcribed' || currentSession.status === 'completed') {
             await loadArtifacts(); // Initial load of all artifacts
+            await loadTemplates(); // Load available templates for documentation dropdown
         }
 
     } catch (error) {
@@ -154,6 +156,55 @@ async function runFeature(featureName) {
     } catch (error) {
         hideProcessingModal();
         showToast(`Feature execution failed: ${error.message}`, "error");
+    }
+}
+
+/**
+ * Run documentation specific feature with template
+ */
+async function runDocumentationFeature() {
+    if (!templateSelect) return;
+    const templateId = templateSelect.value;
+    if (!templateId) {
+        showToast("Please select a template first.", "error");
+        return;
+    }
+    showProcessingModal(`Generating clinical documentation...`);
+    try {
+        const response = await EmpathyAPI.runFeature(sessionId, 'documentation', templateId);
+        hideProcessingModal();
+        showToast(`Documentation generated successfully!`, "success");
+
+        await loadArtifacts();
+        renderArtifacts(window.currentArtifacts || [], 'documentation');
+    } catch (error) {
+        hideProcessingModal();
+        showToast(`Documentation generation failed: ${error.message}`, "error");
+    }
+}
+
+/**
+ * Fetch and display templates
+ */
+async function loadTemplates() {
+    if (!templateSelect) return;
+    try {
+        const templates = await EmpathyAPI.getTemplates();
+        templateSelect.innerHTML = '';
+        if (!templates || templates.length === 0) {
+            templateSelect.innerHTML = '<option value="">No templates available</option>';
+            return;
+        }
+        templates.forEach(t => {
+            const option = document.createElement('option');
+            option.value = t._id;
+            if (t.is_default) option.selected = true;
+            option.textContent = t.name;
+            templateSelect.appendChild(option);
+        });
+    } catch (error) {
+        templateSelect.innerHTML = '<option value="">Failed to load templates</option>';
+        console.error("Failed to load templates:", error);
     }
 }
 
@@ -328,13 +379,54 @@ function renderArtifactContent(artifact) {
     const dateStr = new Date(artifact.created_at).toLocaleString();
     const typeLabel = artifact.artifact_type.toUpperCase();
 
-    // Parse markdown content safely
+    // Parse markdown content safely, or handle JSON objects for specific artifacts
     let parsedContent = "";
     try {
-        parsedContent = marked.parse(artifact.content);
+        if (typeof artifact.content === 'object' && artifact.content !== null) {
+            // Handle documentation structured format specially
+            if (artifact.artifact_type === 'documentation' && artifact.content.content) {
+                const docContent = artifact.content.content;
+                const riskHtml = artifact.content.risk_flags && artifact.content.risk_flags.risk_detected
+                    ? `<div class="bg-amber-50 border-l-4 border-amber-500 p-3 mb-4 text-sm text-amber-800">
+                           <p class="font-bold flex items-center mb-1"><i class="fa-solid fa-triangle-exclamation mr-2"></i> Risk Detected: ${artifact.content.risk_flags.risk_type.join(', ')}</p>
+                           <p>${artifact.content.risk_flags.explanation}</p>
+                       </div>`
+                    : '';
+
+                let docHtml = `
+                    <div class="mb-4">
+                        <span class="inline-block px-2 py-1 bg-slate-200 text-slate-700 text-xs font-semibold rounded mr-2">Format: ${artifact.content.document_format || 'Custom'}</span>
+                        <span class="inline-block px-2 py-1 bg-slate-200 text-slate-700 text-xs font-semibold rounded">Template ID: ${artifact.content.metadata?.template_id || 'N/A'}</span>
+                    </div>
+                `;
+
+                if (Array.isArray(docContent)) {
+                    docContent.forEach(section => {
+                        docHtml += `<h3 class="text-md font-bold text-slate-800 mt-4 mb-2 border-b border-slate-100 pb-1">${section.section_name}</h3>`;
+                        if (section.content_blocks && Array.isArray(section.content_blocks)) {
+                            let textContent = section.content_blocks.map(block => block.text).join(' ');
+                            if (!textContent) textContent = '<span class="italic text-slate-400">Not discussed in session.</span>';
+                            docHtml += `<p class="text-sm text-slate-600 mb-2 leading-relaxed">${textContent}</p>`;
+                        } else {
+                            docHtml += `<p class="text-sm text-slate-600 mb-2 italic">Empty section</p>`;
+                        }
+                    });
+                } else {
+                    docHtml += `<pre class="whitespace-pre-wrap font-sans text-sm">${JSON.stringify(docContent, null, 2)}</pre>`;
+                }
+
+                parsedContent = riskHtml + docHtml;
+
+            } else {
+                parsedContent = `<pre class="whitespace-pre-wrap font-sans text-sm bg-slate-50 p-2 rounded border border-slate-100">${JSON.stringify(artifact.content, null, 2)}</pre>`;
+            }
+        } else {
+            parsedContent = marked.parse(artifact.content);
+        }
     } catch (e) {
-        // Fallback if marked fails
-        parsedContent = `<pre class="whitespace-pre-wrap font-sans text-sm">${artifact.content}</pre>`;
+        // Fallback if parsing fails
+        console.error("Failed to parse artifact content", e);
+        parsedContent = `<pre class="whitespace-pre-wrap font-sans text-sm">${typeof artifact.content === 'object' ? JSON.stringify(artifact.content) : artifact.content}</pre>`;
     }
 
     return `

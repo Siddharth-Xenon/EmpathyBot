@@ -54,11 +54,18 @@ async def list_sessions():
     response_description="The session object if found.",
     responses={404: {"description": "Session not found."}},
 )
-async def get_session(session_id: str):
+async def get_session(
+    session_id: str,
+    template_id: Optional[str] = Query(
+        default=None,
+        description="Optional Template ID to use for Documentation feature. If none, internal default (SOAP) is used.",
+    ),
+):
     service = await _get_service()
     session = await service.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+
     return {"status": "success", "session": session}
 
 
@@ -135,10 +142,14 @@ async def run_feature(
         description=f"Feature to run: {ArtifactType.ANALYSIS}, {ArtifactType.SUMMARY}, {ArtifactType.DOCUMENTATION}",
         examples=["analysis", "summary", "documentation"],
     ),
+    template_id: Optional[str] = Query(
+        default=None,
+        description="Optional Template ID to use for Documentation feature. If none, internal default (SOAP) is used.",
+    ),
 ):
     service = await _get_service()
     try:
-        result = await service.run_feature(session_id, feature)
+        result = await service.run_feature(session_id, feature, template_id)
         return {"status": "success", **result}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

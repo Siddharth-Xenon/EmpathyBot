@@ -1,22 +1,166 @@
 from typing import Any, Dict, List
+from pydantic import BaseModel, Field
+
 from app.services.ai_features.base import IAServiceFeature
+from app.services.llm.llm_factory import get_llm
+from app.config import settings
+
+
+class RiskDetectionResult(BaseModel):
+    risk_detected: bool = Field(description="Whether risk was detected")
+    risk_type: List[str] = Field(
+        description="List of strings: 'SI', 'SH', 'Abuse', or empty list"
+    )
+    explanation: str = Field(
+        description="Brief explanation of why risk was detected or 'none'"
+    )
+    flagged_line_ids: List[int] = Field(
+        description="List of integer line IDs from the transcript that indicate the risk"
+    )
+
+
+class NoteContentBlock(BaseModel):
+    text: str = Field(description="The clinical sentence generated.")
+    source_line_ids: List[int] = Field(
+        description="List of transcript line IDs supporting this sentence."
+    )
+
+
+class NoteSection(BaseModel):
+    section_name: str = Field(description="Name of the section")
+    content_blocks: List[NoteContentBlock] = Field(
+        description="List of content blocks making up this section"
+    )
+
+
+class NoteGenerationResult(BaseModel):
+    note_sections: List[NoteSection] = Field(
+        description="All sections of the generated note"
+    )
 
 
 class DocumentationFeature(IAServiceFeature):
     """
-    Placeholder: Generates clinical documentation / session notes.
-    Future implementation will use an LLM to produce structured notes
-    (SOAP, DAP, or custom formats).
+    Generates clinical documentation / session notes using Gemini based on a therapist template.
+    It passes the transcript and template into an LLM and expects structured JSON output.
     """
+
+    def __init__(self):
+        self.llm = get_llm()
+
+    def _format_transcript_for_prompt(self, transcript: List[Dict[str, Any]]) -> str:
+        lines = []
+        for index, item in enumerate(transcript):
+            # item typically has "speaker", "text", "start", "end"
+            # We prefix with line ID for traceability.
+            speaker = item.get("speaker", "UNKNOWN")
+            text = item.get("text", "")
+            lines.append(f"[{index}] {speaker}: {text}")
+        return "\n".join(lines)
+
+    async def _detect_risk(self, formatted_transcript: str) -> Dict[str, Any]:
+        system_instruction = (
+            "You are a clinical risk detection AI. Analyze the therapy transcript and determine if there are explicit statements "
+            "or strong indications of Suicidal Ideation (SI), Self-Harm (SH), or ongoing Abuse."
+        )
+
+        try:
+            result = await self.llm.generate_structured(
+                prompt=formatted_transcript,
+                schema=RiskDetectionResult,
+                system_prompt=system_instruction,
+                temperature=0.1,
+            )
+            return result.model_dump()
+        except Exception as e:
+            return {
+                "risk_detected": False,
+                "risk_type": [],
+                "explanation": f"Failed to parse LLM structured output for risk detection: {str(e)}",
+                "flagged_line_ids": [],
+            }
+
+    async def _generate_note(
+        self, formatted_transcript: str, template: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        # Extract sections constraints to guide the LLM
+        sections_info = ""
+        template_sections = template.get("sections", [])
+        if not template_sections:
+            # Fallback to simple SOAP
+            template_sections = [
+                {"name": "Subjective", "description": "Client's reporting of symptoms"},
+                {"name": "Objective", "description": "Therapist's observations"},
+                {"name": "Assessment", "description": "Clinical assessment"},
+                {"name": "Plan", "description": "Next steps"},
+            ]
+
+        for s in template_sections:
+            sections_info += f"- **{s['name']}**: {s.get('description', 'No specific instructions')}\n"
+
+        system_instruction = (
+            "You are an expert clinical psychologist writing session documentation. "
+            "You will be provided a therapy session transcript where each line starts with an integer ID like [0], [1].\n"
+            "Your task is to write a comprehensive clinical note matching the requested template sections.\n"
+            "Crucially, for every analytical sentence you generate, provide an array of the transcript line IDs that support it.\n"
+            "DO NOT include direct PII if unnecessary. Synthesize and be professional.\n\n"
+            f"Here are the requested template sections to fill out:\n{sections_info}"
+        )
+
+        try:
+            result = await self.llm.generate_structured(
+                prompt=formatted_transcript,
+                schema=NoteGenerationResult,
+                system_prompt=system_instruction,
+                temperature=0.2,
+            )
+            return result.model_dump()
+        except Exception as e:
+            return {
+                "note_sections": [
+                    {
+                        "section_name": "Error",
+                        "content_blocks": [
+                            {
+                                "text": f"Failed to parse LLM structured output for note generation. {str(e)}",
+                                "source_line_ids": [],
+                            }
+                        ],
+                    }
+                ]
+            }
 
     async def execute(
         self, transcript: List[Dict[str, Any]], session_metadata: Dict[str, Any]
     ) -> Dict[str, Any]:
+        """
+        Executes the documentation generation pipeline:
+        1. Format Transcript
+        2. Detect Risk (SI/SH/Abuse)
+        3. Generate Note based on template
+        """
+
+        # Format the transcript into string with [ID] prefix
+        formatted_transcript = self._format_transcript_for_prompt(transcript)
+
+        # 1. Run Risk Detection (Optional: Could be parallelized via asyncio.gather)
+        risk_flags = await self._detect_risk(formatted_transcript)
+
+        # 2. Extract template selection. If none provided, we pass an empty dict which falls back to SOAP.
+        # Ensure session_metadata contains 'template' if specific is needed.
+        template = session_metadata.get("template", {})
+
+        # 3. Generate Note
+        note_content = await self._generate_note(formatted_transcript, template)
+
         return {
             "type": "documentation",
-            "placeholder": True,
-            "message": "Documentation feature not yet implemented.",
-            "document_format": "SOAP",
-            "content_sections": {},
             "session_id": session_metadata.get("session_id", ""),
+            "risk_flags": risk_flags,
+            "document_format": template.get("name", "SOAP"),
+            "content": note_content.get("note_sections", []),
+            "metadata": {
+                "model_used": settings.default_model,
+                "template_id": template.get("_id", None),
+            },
         }

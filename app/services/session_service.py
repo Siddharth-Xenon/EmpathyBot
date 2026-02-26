@@ -5,6 +5,7 @@ from typing import Any, Dict, List
 
 from fastapi import UploadFile
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from bson import ObjectId
 
 from app.config import settings
 from app.repositories.session_repository import SessionRepository
@@ -85,7 +86,9 @@ class SessionService:
             "transcript": transcript,
         }
 
-    async def run_feature(self, session_id: str, feature_name: str) -> Dict[str, Any]:
+    async def run_feature(
+        self, session_id: str, feature_name: str, template_id: str | None = None
+    ) -> Dict[str, Any]:
         if feature_name not in FEATURE_REGISTRY:
             raise ValueError(
                 f"Unknown feature: '{feature_name}'. "
@@ -109,6 +112,14 @@ class SessionService:
             "client_name": session.get("client_name"),
             "session_date": str(session.get("session_date", "")),
         }
+
+        if template_id:
+            db = self.session_repo.collection.database
+            template = await db["templates"].find_one({"_id": ObjectId(template_id)})
+            if template:
+                template["_id"] = str(template["_id"])
+                session_metadata["template"] = template
+
         content = await feature.execute(transcription["transcript"], session_metadata)
 
         artifact_id = await self.artifact_repo.create(

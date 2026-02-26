@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from app.schemas.chat import ChatRequest, ChatResponse
-from app.services.base_llm import BaseLLM
+from app.services.llm.base_llm import BaseLLM
 from app.api.dependencies import get_llm_service
 from app.prompts.registry import get_prompt
 from google.genai.errors import APIError

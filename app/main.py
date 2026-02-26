@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse, FileResponse
 
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import chat, transcription, sessions
+from app.api.routes import chat, transcription, sessions, templates
 from app.database import get_database, close_database
 
 # Resolve project root (parent of /app) to build absolute path to /ui
@@ -32,6 +32,7 @@ app = FastAPI(
 app.include_router(chat.router, prefix="/chat", tags=["chat"])
 app.include_router(transcription.router, prefix="/transcribe", tags=["transcription"])
 app.include_router(sessions.router, prefix="/sessions", tags=["sessions"])
+app.include_router(templates.router, prefix="/templates", tags=["templates"])
 
 
 # --- Serve UI via explicit routes (more reliable than html=True mount) ---

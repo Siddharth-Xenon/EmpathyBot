@@ -151,13 +151,21 @@
                                 <i class="fa-solid fa-chevron-right text-slate-300 group-hover:text-primary"></i>
                             </button>
                             
-                            <button onclick="runFeature('documentation')" class="w-full text-left px-4 py-3 rounded-lg border border-slate-200 hover:border-primary hover:bg-sky-50 transition-colors group flex justify-between items-center">
-                                <div>
-                                    <h4 class="font-medium text-slate-900 group-hover:text-primary transition-colors text-sm">Clinical Documentation</h4>
-                                    <p class="text-xs text-slate-500">SOAP / DAP format</p>
+                            <div class="w-full text-left px-4 py-3 rounded-lg border border-slate-200 group">
+                                <div class="flex justify-between items-center mb-2">
+                                    <div>
+                                        <h4 class="font-medium text-slate-900 text-sm">Clinical Documentation</h4>
+                                        <p class="text-xs text-slate-500">AI drafted notes</p>
+                                    </div>
                                 </div>
-                                <i class="fa-solid fa-chevron-right text-slate-300 group-hover:text-primary"></i>
-                            </button>
+                                <label for="template-select" class="sr-only">Select Clinical Template</label>
+                                <select id="template-select" class="w-full text-sm text-slate-700 bg-white border-slate-300 rounded-md shadow-sm focus:border-primary focus:ring-primary mb-3 p-2 border outline-none">
+                                    <option value="">Loading templates...</option>
+                                </select>
+                                <button onclick="runDocumentationFeature()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-md transition-colors text-sm font-medium flex justify-center items-center">
+                                    <i class="fa-solid fa-file-signature mr-2"></i> Generate
+                                </button>
+                            </div>
 
                              <button onclick="fetchTranscript()" class="w-full text-left px-4 py-3 rounded-lg border border-slate-200 hover:border-primary hover:bg-sky-50 transition-colors group flex justify-between items-center mt-2">
                                 <div>
