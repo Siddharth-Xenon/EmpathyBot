@@ -56,26 +56,47 @@ class SarvamProvider(TranscriptionProvider):
     def _parse_json_result(self, json_path: str) -> List[Dict[str, Any]]:
         """
         Parses Sarvam AI's JSON output into the standard List[Dict] schema.
-        Assuming the structure matches word-level diarization where words or
-        segments have labels.
+        Handles multiple response shapes from saaras:v3.
         """
         with open(json_path, "r", encoding="utf-8") as file:
             data = json.load(file)
 
-        # Standardizing logic. Structure needs to match standard:
-        # [{"speaker": "Speaker 1", "text": "Hello"}, {...}]
-        # The exact JSON structure from Sarvam `saaras:v3` can vary,
-        # but typically diarization is nested within `results` or `utterances`.
-        # Taking a generic fallback approach to stitch texts.
-
         standardized_transcript = []
 
+        # Primary: diarized_transcript.entries (saaras:v3 actual format)
+        diarized = data.get("diarized_transcript")
+        if diarized and "entries" in diarized:
+            for entry in diarized["entries"]:
+                speaker_id = entry.get("speaker_id", "0")
+                text = entry.get("transcript", "")
+                start_time = entry.get("start_time_seconds")
+                end_time = entry.get("end_time_seconds")
+                speaker_label = f"Speaker {speaker_id}"
+
+                if (
+                    standardized_transcript
+                    and standardized_transcript[-1]["speaker"] == speaker_label
+                ):
+                    standardized_transcript[-1]["text"] += " " + text
+                    if end_time is not None:
+                        standardized_transcript[-1]["end_time"] = end_time
+                else:
+                    standardized_transcript.append(
+                        {
+                            "speaker": speaker_label,
+                            "text": text.strip(),
+                            "start_time": start_time,
+                            "end_time": end_time,
+                        }
+                    )
+            return standardized_transcript
+
+        # Fallback 1: utterances
         if "utterances" in data:
             for utterance in data["utterances"]:
                 speaker = utterance.get("speaker", "Speaker 0")
                 text = utterance.get("text", "")
 
-                # Consolidate consecutive turns by the same speaker
                 if (
                     standardized_transcript
                     and standardized_transcript[-1]["speaker"] == f"Speaker {speaker}"
@@ -85,16 +106,23 @@ class SarvamProvider(TranscriptionProvider):
                     standardized_transcript.append(
                         {"speaker": f"Speaker {speaker}", "text": text.strip()}
                     )
-        elif "results" in data and isinstance(data["results"], list):
-            # Fallback parsing strategy for alternative JSON shapes.
-            # Assumes simple word-level grouping isn't done,
-            # will group whatever text is available under 'Speaker 1' if no diarization.
+            return standardized_transcript
+
+        # Fallback 2: results array
+        if "results" in data and isinstance(data["results"], list):
             text_accum = ""
             for item in data["results"]:
                 if isinstance(item, dict) and "transcript" in item:
                     text_accum += item["transcript"] + " "
             standardized_transcript.append(
                 {"speaker": "Speaker 1", "text": text_accum.strip()}
+            )
+            return standardized_transcript
+
+        # Last resort: use top-level transcript field
+        if "transcript" in data and isinstance(data["transcript"], str):
+            standardized_transcript.append(
+                {"speaker": "Speaker 0", "text": data["transcript"]}
             )
 
         return standardized_transcript

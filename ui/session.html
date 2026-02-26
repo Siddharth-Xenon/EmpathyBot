@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Session Details - EmpathySpace UI</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Custom config -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#0ea5e9', // Sky blue
+                        secondary: '#1e293b', // Slate 800
+                        accent: '#f59e0b', // Amber
+                        success: '#10b981', // Emerald
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="bg-secondary text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center space-x-4">
+                    <a href="/ui/" class="text-slate-300 hover:text-white transition-colors">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </a>
+                    <i class="fa-solid fa-brain text-2xl text-primary"></i>
+                    <span class="font-semibold text-xl tracking-tight hidden sm:block">EmpathySpace UI</span>
+                </div>
+                <div class="flex items-center">
+                    <span id="nav-client-name" class="font-medium text-slate-200">Loading...</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        
+        <!-- Loading State -->
+        <div id="loading-state" class="text-center py-12 text-slate-500">
+            <i class="fa-solid fa-spinner fa-spin text-3xl mb-4 text-primary"></i>
+            <p>Loading session details...</p>
+        </div>
+
+        <!-- Error State -->
+        <div id="error-state" class="hidden text-center py-12">
+            <i class="fa-solid fa-triangle-exclamation text-4xl mb-4 text-red-500"></i>
+            <h2 class="text-xl font-bold text-slate-800 mb-2">Failed to load session</h2>
+            <p id="error-message" class="text-slate-500 mb-6"></p>
+            <a href="/ui/" class="inline-flex items-center text-primary hover:text-sky-700 font-medium">
+                <i class="fa-solid fa-arrow-left mr-2"></i> Back to Sessions
+            </a>
+        </div>
+
+        <!-- Content (Hidden while loading) -->
+        <div id="session-content" class="hidden">
+            
+            <!-- Header Card -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
+                <div class="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
+                    <div>
+                        <div class="flex items-center gap-3 mb-2">
+                            <h1 id="client-name" class="text-3xl font-bold text-slate-900">Client Name</h1>
+                            <span id="session-status" class="px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200">
+                                Status
+                            </span>
+                        </div>
+                        <div class="text-sm text-slate-500 flex items-center gap-4">
+                            <span><i class="fa-regular fa-calendar mr-1.5"></i> <span id="session-date">Date</span></span>
+                            <span><i class="fa-regular fa-clock mr-1.5"></i> <span id="session-time">Time</span></span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-6 pt-6 border-t border-slate-100">
+                    <h3 class="text-sm font-semibold text-slate-900 mb-2 uppercase tracking-wider">Initial Notes</h3>
+                    <p id="session-notes" class="text-slate-600 whitespace-pre-wrap italic">No notes provided.</p>
+                </div>
+            </div>
+
+            <!-- Two Column Layout for Desktop -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                
+                <!-- Left Column (Actions & Upload) -->
+                <div class="lg:col-span-1 space-y-6">
+                    
+                    <!-- Audio Upload Card -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                        <h2 class="text-lg font-bold text-slate-900 mb-4 flex items-center">
+                            <i class="fa-solid fa-microphone text-primary mr-2"></i> Audio Processing
+                        </h2>
+                        
+                        <div id="upload-section" class="border-2 border-dashed border-slate-300 rounded-lg p-6 text-center hover:bg-slate-50 transition-colors cursor-pointer" onclick="document.getElementById('audio-file').click()">
+                            <input type="file" id="audio-file" accept="audio/*" class="hidden" onchange="handleFileSelect(event)">
+                            <i class="fa-solid fa-cloud-arrow-up text-3xl text-slate-400 mb-3 block"></i>
+                            <span class="text-sm font-medium text-slate-900 block mb-1">Click to upload audio</span>
+                            <span id="file-name-display" class="text-xs text-slate-500 block">WAV, MP3, M4A up to 50MB</span>
+                        </div>
+                        
+                        <button id="upload-btn" onclick="uploadAudio()" disabled class="w-full mt-4 bg-primary hover:bg-sky-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded-md font-medium transition-colors duration-200 flex justify-center items-center shadow-sm">
+                            <i class="fa-solid fa-upload mr-2"></i> Upload & Transcribe
+                        </button>
+                        
+                        <!-- Upload Progress (Hidden by default) -->
+                        <div id="upload-progress" class="hidden mt-4">
+                            <div class="flex justify-between text-xs text-slate-600 mb-1">
+                                <span id="progress-text">Processing...</span>
+                                <span><i class="fa-solid fa-spinner fa-spin text-primary"></i></span>
+                            </div>
+                            <div class="w-full bg-slate-200 rounded-full h-2">
+                                <div class="bg-primary h-2 rounded-full transition-all duration-300 w-full animate-pulse"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI Features Card -->
+                    <div id="ai-features-card" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 opacity-50 pointer-events-none transition-opacity duration-300">
+                        <h2 class="text-lg font-bold text-slate-900 mb-4 flex items-center">
+                            <i class="fa-solid fa-wand-magic-sparkles text-accent mr-2"></i> Generate Insights
+                        </h2>
+                        <p class="text-xs text-slate-500 mb-4">Requires completed transcription.</p>
+                        
+                        <div class="space-y-3">
+                            <button onclick="runFeature('summary')" class="w-full text-left px-4 py-3 rounded-lg border border-slate-200 hover:border-primary hover:bg-sky-50 transition-colors group flex justify-between items-center">
+                                <div>
+                                    <h4 class="font-medium text-slate-900 group-hover:text-primary transition-colors text-sm">Session Summary</h4>
+                                    <p class="text-xs text-slate-500">Concise overview</p>
+                                </div>
+                                <i class="fa-solid fa-chevron-right text-slate-300 group-hover:text-primary"></i>
+                            </button>
+                            
+                            <button onclick="runFeature('analysis')" class="w-full text-left px-4 py-3 rounded-lg border border-slate-200 hover:border-primary hover:bg-sky-50 transition-colors group flex justify-between items-center">
+                                <div>
+                                    <h4 class="font-medium text-slate-900 group-hover:text-primary transition-colors text-sm">Psychological Analysis</h4>
+                                    <p class="text-xs text-slate-500">Themes & risk flags</p>
+                                </div>
+                                <i class="fa-solid fa-chevron-right text-slate-300 group-hover:text-primary"></i>
+                            </button>
+                            
+                            <button onclick="runFeature('documentation')" class="w-full text-left px-4 py-3 rounded-lg border border-slate-200 hover:border-primary hover:bg-sky-50 transition-colors group flex justify-between items-center">
+                                <div>
+                                    <h4 class="font-medium text-slate-900 group-hover:text-primary transition-colors text-sm">Clinical Documentation</h4>
+                                    <p class="text-xs text-slate-500">SOAP / DAP format</p>
+                                </div>
+                                <i class="fa-solid fa-chevron-right text-slate-300 group-hover:text-primary"></i>
+                            </button>
+
+                             <button onclick="fetchTranscript()" class="w-full text-left px-4 py-3 rounded-lg border border-slate-200 hover:border-primary hover:bg-sky-50 transition-colors group flex justify-between items-center mt-2">
+                                <div>
+                                    <h4 class="font-medium text-slate-900 group-hover:text-primary transition-colors text-sm">View Transcript</h4>
+                                    <p class="text-xs text-slate-500">Diarized speech</p>
+                                </div>
+                                <i class="fa-solid fa-file-lines text-slate-300 group-hover:text-primary"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column (Artifact Viewer) -->
+                <div class="lg:col-span-2 space-y-6">
+                    
+                    <!-- Artifact Display Area -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 min-h-[500px] flex flex-col">
+                        <div class="flex justify-between items-center border-b border-slate-100 pb-4 mb-4">
+                            <h2 class="text-lg font-bold text-slate-900 flex items-center">
+                                <i class="fa-solid fa-file-invoice text-slate-400 mr-2"></i> Artifact Viewer
+                            </h2>
+                            
+                            <!-- Artifact Tabs (Populated dynamically) -->
+                            <div id="artifact-tabs" class="flex space-x-2 overflow-x-auto pb-1 hide-scrollbar">
+                                <button class="px-3 py-1 text-sm font-medium rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors" onclick="loadArtifacts()">All Output</button>
+                            </div>
+                        </div>
+
+                        <!-- Main Viewing Area -->
+                        <div id="artifact-content" class="flex-grow prose prose-slate prose-sm max-w-none overflow-y-auto">
+                            <!-- Empty State -->
+                            <div class="h-full flex flex-col items-center justify-center text-slate-400 py-12">
+                                <i class="fa-solid fa-folder-open text-4xl mb-4 opacity-50"></i>
+                                <p>Select an option on the left to generate or view documents.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal for showing progress/blocks -->
+    <div id="processingModal" class="hidden fixed inset-0 bg-slate-900 bg-opacity-60 overflow-y-auto h-full w-full z-50 backdrop-blur-sm flex items-center justify-center">
+        <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full text-center mx-4">
+            <div class="relative w-16 h-16 mx-auto mb-6">
+                <!-- Outer spinning ring -->
+                <div class="absolute inset-0 rounded-full border-4 border-slate-100"></div>
+                <!-- Inner spinning ring -->
+                <div class="absolute inset-0 rounded-full border-4 border-primary border-t-transparent animate-spin"></div>
+                <!-- Brain icon -->
+                <div class="absolute inset-0 flex items-center justify-center">
+                    <i class="fa-solid fa-brain text-accent text-xl animate-pulse"></i>
+                </div>
+            </div>
+            <h3 id="processing-title" class="text-xl font-bold text-slate-900 mb-2">Generating Insight...</h3>
+            <p id="processing-desc" class="text-sm text-slate-500">This might take a few moments. Please don't close the page.</p>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script> <!-- For markdown parsing -->
+    <script src="/ui/js/api.js"></script>
+    <script src="/ui/js/session.js"></script>
+</body>
+</html>

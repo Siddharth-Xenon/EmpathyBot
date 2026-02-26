@@ -48,6 +48,9 @@ class SessionService:
     async def get_session(self, session_id: str) -> Dict[str, Any] | None:
         return await self.session_repo.get_by_id(session_id)
 
+    async def get_transcript(self, session_id: str) -> Dict[str, Any] | None:
+        return await self.transcription_repo.get_by_session(session_id)
+
     async def upload_audio(self, session_id: str, file: UploadFile) -> Dict[str, Any]:
         session = await self.session_repo.get_by_id(session_id)
         if not session:

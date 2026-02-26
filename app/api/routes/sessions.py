@@ -62,6 +62,26 @@ async def get_session(session_id: str):
     return {"status": "success", "session": session}
 
 
+@router.get(
+    "/{session_id}/transcript",
+    summary="Get the transcription for a session",
+    description=(
+        "Returns the most recent completed transcription for the given session. "
+        "Includes the diarized transcript, provider used, and audio file path."
+    ),
+    response_description="The transcription object if found.",
+    responses={404: {"description": "No transcription found for this session."}},
+)
+async def get_transcript(session_id: str):
+    service = await _get_service()
+    transcript = await service.get_transcript(session_id)
+    if not transcript:
+        raise HTTPException(
+            status_code=404, detail="No transcription found for this session"
+        )
+    return {"status": "success", "transcription": transcript}
+
+
 @router.post(
     "/{session_id}/upload-audio",
     summary="Upload audio and auto-transcribe",
@@ -112,7 +132,7 @@ async def run_feature(
     session_id: str,
     feature: str = Query(
         ...,
-        description=f"Feature to run: {ArtifactType.ANALYSIS}, {ArtifactType.SUMMARY}, or {ArtifactType.DOCUMENTATION}",
+        description=f"Feature to run: {ArtifactType.ANALYSIS}, {ArtifactType.SUMMARY}, {ArtifactType.DOCUMENTATION}",
         examples=["analysis", "summary", "documentation"],
     ),
 ):
