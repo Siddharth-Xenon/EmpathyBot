@@ -1,0 +1,60 @@
+from datetime import datetime
+from typing import Optional, List
+from bson import ObjectId
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from app.models.session import SessionCreate
+
+
+class SessionRepository:
+    COLLECTION = "sessions"
+
+    def __init__(self, db: AsyncIOMotorDatabase):
+        self.collection = db[self.COLLECTION]
+
+    async def create(self, data: SessionCreate) -> str:
+        doc = {
+            "client_name": data.client_name,
+            "session_date": data.session_date or datetime.utcnow(),
+            "notes": data.notes,
+            "audio_file_path": None,
+            "status": "created",
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+        }
+        result = await self.collection.insert_one(doc)
+        return str(result.inserted_id)
+
+    async def get_by_id(self, session_id: str) -> Optional[dict]:
+        doc = await self.collection.find_one({"_id": ObjectId(session_id)})
+        if doc:
+            doc["_id"] = str(doc["_id"])
+        return doc
+
+    async def list_all(self, limit: int = 50) -> List[dict]:
+        cursor = self.collection.find().sort("created_at", -1).limit(limit)
+        results = []
+        async for doc in cursor:
+            doc["_id"] = str(doc["_id"])
+            results.append(doc)
+        return results
+
+    async def update_audio_path(self, session_id: str, audio_path: str) -> bool:
+        result = await self.collection.update_one(
+            {"_id": ObjectId(session_id)},
+            {
+                "$set": {
+                    "audio_file_path": audio_path,
+                    "status": "audio_uploaded",
+                    "updated_at": datetime.utcnow(),
+                }
+            },
+        )
+        return result.modified_count > 0
+
+    async def update_status(self, session_id: str, status: str) -> bool:
+        result = await self.collection.update_one(
+            {"_id": ObjectId(session_id)},
+            {"$set": {"status": status, "updated_at": datetime.utcnow()}},
+        )
+        return result.modified_count > 0

@@ -1,0 +1,92 @@
+from datetime import datetime
+from typing import Optional, List, Dict, Any
+from bson import ObjectId
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+
+class TranscriptionRepository:
+    COLLECTION = "transcriptions"
+
+    def __init__(self, db: AsyncIOMotorDatabase):
+        self.collection = db[self.COLLECTION]
+
+    async def create(
+        self,
+        session_id: str,
+        provider: str,
+        raw_audio_path: str,
+    ) -> str:
+        doc = {
+            "session_id": session_id,
+            "provider": provider,
+            "transcript": [],
+            "raw_audio_path": raw_audio_path,
+            "status": "pending",
+            "created_at": datetime.utcnow(),
+        }
+        result = await self.collection.insert_one(doc)
+        return str(result.inserted_id)
+
+    async def update_transcript(
+        self,
+        transcription_id: str,
+        transcript: List[Dict[str, Any]],
+    ) -> bool:
+        result = await self.collection.update_one(
+            {"_id": ObjectId(transcription_id)},
+            {"$set": {"transcript": transcript, "status": "completed"}},
+        )
+        return result.modified_count > 0
+
+    async def get_by_session(self, session_id: str) -> Optional[dict]:
+        doc = await self.collection.find_one(
+            {"session_id": session_id},
+            sort=[("created_at", -1)],
+        )
+        if doc:
+            doc["_id"] = str(doc["_id"])
+        return doc
+
+
+class ArtifactRepository:
+    COLLECTION = "artifacts"
+
+    def __init__(self, db: AsyncIOMotorDatabase):
+        self.collection = db[self.COLLECTION]
+
+    async def create(
+        self,
+        session_id: str,
+        artifact_type: str,
+        content: Dict[str, Any],
+        status: str = "completed",
+    ) -> str:
+        doc = {
+            "session_id": session_id,
+            "artifact_type": artifact_type,
+            "content": content,
+            "status": status,
+            "created_at": datetime.utcnow(),
+        }
+        result = await self.collection.insert_one(doc)
+        return str(result.inserted_id)
+
+    async def get_by_session_and_type(
+        self, session_id: str, artifact_type: str
+    ) -> List[dict]:
+        cursor = self.collection.find(
+            {"session_id": session_id, "artifact_type": artifact_type}
+        ).sort("created_at", -1)
+        results = []
+        async for doc in cursor:
+            doc["_id"] = str(doc["_id"])
+            results.append(doc)
+        return results
+
+    async def list_by_session(self, session_id: str) -> List[dict]:
+        cursor = self.collection.find({"session_id": session_id}).sort("created_at", -1)
+        results = []
+        async for doc in cursor:
+            doc["_id"] = str(doc["_id"])
+            results.append(doc)
+        return results
