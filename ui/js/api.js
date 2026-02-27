@@ -75,6 +75,99 @@ async function runFeature(sessionId, featureName, templateId = null) {
     return handleResponse(response);
 }
 
+/**
+ * Standard Chat API
+ */
+async function chat(messages, promptVersion = null) {
+    const payload = { messages };
+    if (promptVersion) {
+        payload.prompt_version = promptVersion;
+    }
+    const response = await fetch('/chat/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    return handleResponse(response);
+}
+
+/**
+ * WebSocket Chat Manager
+ */
+class ChatWebSocket {
+    constructor(url = `ws://${window.location.host}/chat/ws`) {
+        this.url = url;
+        this.ws = null;
+        this.onMessageCallback = null;
+        this.onErrorCallback = null;
+        this.onCloseCallback = null;
+    }
+
+    connect() {
+        if (this.ws && this.ws.readyState !== WebSocket.CLOSED) return;
+        this.ws = new WebSocket(this.url);
+
+        this.ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            if (this.onMessageCallback) this.onMessageCallback(data);
+        };
+
+        this.ws.onerror = (error) => {
+            console.error("WebSocket error:", error);
+            if (this.onErrorCallback) this.onErrorCallback(error);
+        };
+
+        this.ws.onclose = () => {
+            console.warn("WebSocket closed. Reconnecting in 3s...");
+            if (this.onCloseCallback) this.onCloseCallback();
+            setTimeout(() => this.connect(), 3000);
+        };
+    }
+
+    send(messages, promptVersion = null) {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            const payload = { messages };
+            if (promptVersion) payload.prompt_version = promptVersion;
+            this.ws.send(JSON.stringify(payload));
+        } else {
+            console.error("WebSocket is not open.");
+        }
+    }
+
+    onMessage(callback) {
+        this.onMessageCallback = callback;
+    }
+
+    onError(callback) {
+        this.onErrorCallback = callback;
+    }
+
+    onClose(callback) {
+        this.onCloseCallback = callback;
+    }
+
+    close() {
+        if (this.ws) {
+            this.ws.onclose = null; // Prevent auto-reconnection
+            this.ws.close();
+        }
+    }
+}
+
+/**
+ * Upload Audio explicitly for Transcription
+ */
+async function transcribeAudio(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch('/transcribe/', {
+        method: 'POST',
+        body: formData // Note: Content-Type is set automatically by fetch when using FormData
+    });
+    return handleResponse(response);
+}
+
 
 /**
  * Get the transcript for a session
@@ -105,6 +198,52 @@ async function getTemplates() {
     return handleResponse(response);
 }
 
+/**
+ * Create Template
+ */
+async function createTemplate(templateData) {
+    const response = await fetch('/templates/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(templateData)
+    });
+    return handleResponse(response);
+}
+
+/**
+ * Fetch a specific template
+ */
+async function getTemplate(templateId) {
+    const response = await fetch(`/templates/${templateId}`);
+    return handleResponse(response);
+}
+
+/**
+ * Update Template
+ */
+async function updateTemplate(templateId, templateData) {
+    const response = await fetch(`/templates/${templateId}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(templateData)
+    });
+    return handleResponse(response);
+}
+
+/**
+ * Delete Template
+ */
+async function deleteTemplate(templateId) {
+    const response = await fetch(`/templates/${templateId}`, {
+        method: 'DELETE'
+    });
+    return handleResponse(response);
+}
+
 // Export for global usage if needed (though just linking script works for this simple MVP)
 window.EmpathyAPI = {
     getSessions,
@@ -112,7 +251,14 @@ window.EmpathyAPI = {
     getSession,
     uploadAudio,
     runFeature,
+    chat,
+    ChatWebSocket,
+    transcribeAudio,
     getTranscript,
     getArtifacts,
-    getTemplates
+    getTemplates,
+    createTemplate,
+    getTemplate,
+    updateTemplate,
+    deleteTemplate
 };

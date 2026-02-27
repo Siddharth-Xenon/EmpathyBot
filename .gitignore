@@ -26,3 +26,16 @@ __pycache__/
 .gemini/
 /uploads/
 /output/
+frontend-design-handoff.md.resolved
+ui-designer-brief.md.resolved
+
+
+node_modules/
+.next/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+ui

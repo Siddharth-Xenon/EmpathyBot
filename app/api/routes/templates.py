@@ -1,15 +1,18 @@
-from fastapi import APIRouter, HTTPException
-from typing import List
 from datetime import datetime
+from typing import List
+
 from bson import ObjectId
+from fastapi import APIRouter, HTTPException
 
 from app.database import get_database
-from app.models.template import NoteTemplate, NoteTemplateCreate, NoteTemplateUpdate
+from app.models.template import (NoteTemplate, NoteTemplateCreate,
+                                 NoteTemplateUpdate)
 
 router = APIRouter()
 
 
 async def _get_templates_collection():
+    """Get the MongoDB collection for Note Templates."""
     db = await get_database()
     return db["templates"]
 
@@ -59,6 +62,7 @@ async def create_template(data: NoteTemplateCreate):
     response_model=List[NoteTemplate],
 )
 async def list_templates():
+    """List all templates."""
     collection = await _get_templates_collection()
     cursor = collection.find().sort("created_at", -1)
     templates = []
@@ -80,6 +84,12 @@ async def list_templates():
     },
 )
 async def get_template(template_id: str):
+    """
+    Get a template by ID.
+
+    **Path parameters:**
+    - `template_id` (str, required): The ID of the template to retrieve.
+    """
     collection = await _get_templates_collection()
     try:
         doc = await collection.find_one({"_id": ObjectId(template_id)})
@@ -107,6 +117,12 @@ async def get_template(template_id: str):
     },
 )
 async def update_template(template_id: str, data: NoteTemplateUpdate):
+    """
+    Update a template.
+
+    **Path parameters:**
+    - `template_id` (str, required): The ID of the template to update.
+    """
     collection = await _get_templates_collection()
 
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
@@ -146,6 +162,12 @@ async def update_template(template_id: str, data: NoteTemplateUpdate):
     },
 )
 async def delete_template(template_id: str):
+    """
+    Delete a Note Template by its given ID.
+
+    **Path parameters:**
+    - `template_id` (str, required): The ID of the template to delete.
+    """
     collection = await _get_templates_collection()
     try:
         result = await collection.delete_one({"_id": ObjectId(template_id)})

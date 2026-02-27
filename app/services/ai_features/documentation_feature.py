@@ -7,6 +7,7 @@ from app.config import settings
 
 
 class RiskDetectionResult(BaseModel):
+    """Structured result of the LLM risk detection pass over a transcript."""
     risk_detected: bool = Field(description="Whether risk was detected")
     risk_type: List[str] = Field(
         description="List of strings: 'SI', 'SH', 'Abuse', or empty list"
@@ -20,6 +21,7 @@ class RiskDetectionResult(BaseModel):
 
 
 class NoteContentBlock(BaseModel):
+    """A single clinical sentence with references to the supporting transcript lines."""
     text: str = Field(description="The clinical sentence generated.")
     source_line_ids: List[int] = Field(
         description="List of transcript line IDs supporting this sentence."
@@ -27,6 +29,7 @@ class NoteContentBlock(BaseModel):
 
 
 class NoteSection(BaseModel):
+    """A named section of a clinical note containing one or more content blocks."""
     section_name: str = Field(description="Name of the section")
     content_blocks: List[NoteContentBlock] = Field(
         description="List of content blocks making up this section"
@@ -34,6 +37,7 @@ class NoteSection(BaseModel):
 
 
 class NoteGenerationResult(BaseModel):
+    """Top-level container for all sections produced by the note generation LLM call."""
     note_sections: List[NoteSection] = Field(
         description="All sections of the generated note"
     )

@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi.staticfiles import StaticFiles
 
@@ -21,12 +22,20 @@ async def lifespan(app: FastAPI):
     yield
     await close_database()
 
-
 app = FastAPI(
     title="Empathy - Therapy Session Manager",
     description="Backend for therapy session management with AI-powered analysis.",
     version="1.0.0",
     lifespan=lifespan,
+)
+
+# Allow CORS for Next.js frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(chat.router, prefix="/chat", tags=["chat"])
