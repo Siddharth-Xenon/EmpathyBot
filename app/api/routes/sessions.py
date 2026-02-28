@@ -1,7 +1,8 @@
 import os
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import StreamingResponse
+from google.cloud import storage
 from typing import Optional
 
 from app.database import get_database
@@ -182,22 +183,58 @@ async def get_artifacts(
 @router.get(
     "/{session_id}/audio",
     summary="Stream the session's audio file",
-    description="Returns the uploaded audio file for the given session as a streaming download.",
+    description="Returns the uploaded audio file for the given session as a streaming download from Google Cloud Storage.",
     responses={404: {"description": "No audio file found for this session."}},
 )
 async def get_audio(session_id: str):
-    """Stream the raw audio file that was uploaded for this session."""
+    """Stream the audio file from Google Cloud Storage."""
     service = await _get_service()
     session = await service.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
     audio_path = session.get("audio_file_path")
-    if not audio_path or not os.path.isfile(audio_path):
+    if not audio_path:
         raise HTTPException(status_code=404, detail="No audio file found for this session")
 
-    return FileResponse(
-        audio_path,
+    # If it's a GCS URI (e.g. gs://bucket-name/filename.wav)
+    if audio_path.startswith("gs://"):
+        # Parse bucket and blob name
+        parts = audio_path.replace("gs://", "").split("/", 1)
+        if len(parts) != 2:
+            raise HTTPException(status_code=500, detail="Invalid GCS URI in database.")
+        
+        bucket_name, blob_name = parts
+        
+        storage_client = storage.Client()
+        bucket = storage_client.bucket(bucket_name)
+        blob = bucket.blob(blob_name)
+        
+        if not blob.exists():
+            raise HTTPException(status_code=404, detail="Audio file not found in storage.")
+            
+        def iterfile():
+            # Download file as a stream in chunks
+            with blob.open("rb") as f:
+                while chunk := f.read(8192):
+                    yield chunk
+
+        return StreamingResponse(
+            iterfile(), 
+            media_type="audio/mpeg", # Or determine dynamically
+            headers={"Content-Disposition": f"inline; filename={blob_name}"}
+        )
+    
+    # Fallback for old local files (mostly for local development before the migration)
+    if not os.path.isfile(audio_path):
+        raise HTTPException(status_code=404, detail="Audio file not found locally")
+        
+    def iter_local():
+        with open(audio_path, mode="rb") as file_like:
+            yield from file_like
+
+    return StreamingResponse(
+        iter_local(),
         media_type="audio/mpeg",
-        filename=os.path.basename(audio_path),
+        headers={"Content-Disposition": f"inline; filename={os.path.basename(audio_path)}"}
     )

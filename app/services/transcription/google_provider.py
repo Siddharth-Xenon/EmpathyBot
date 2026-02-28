@@ -17,10 +17,12 @@ class GoogleProvider(TranscriptionProvider):
         self.client = speech.SpeechClient()
 
     def transcribe(self, audio_file_path: str) -> List[TranscriptSegment]:
-        with open(audio_file_path, "rb") as audio_file:
-            content = audio_file.read()
-
-        audio = speech.RecognitionAudio(content=content)
+        if audio_file_path.startswith("gs://"):
+            audio = speech.RecognitionAudio(uri=audio_file_path)
+        else:
+            with open(audio_file_path, "rb") as audio_file:
+                content = audio_file.read()
+            audio = speech.RecognitionAudio(content=content)
 
         diarization_config = speech.SpeakerDiarizationConfig(
             enable_speaker_diarization=True,

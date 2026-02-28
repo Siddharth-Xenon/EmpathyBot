@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Git
+.git/
+.gitignore
+
+# Environment variables
+.env
+.env.*
+
+# Project specific
+frontend_next/
+docs/
+uploads/
+/output/
+
+# IDEs
+.vscode/
+.idea/
+
+# Agent tools
+.agent/
+brain/

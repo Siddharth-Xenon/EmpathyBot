@@ -1,6 +1,9 @@
 import os
 import json
+import tempfile
+import urllib.parse
 from typing import List
+from google.cloud import storage
 from sarvamai import SarvamAI
 from app.config import settings
 from app.services.transcription.base import TranscriptionProvider
@@ -16,43 +19,63 @@ class SarvamProvider(TranscriptionProvider):
         self.client = SarvamAI(api_subscription_key=settings.sarvam_api_key)
 
     def transcribe(self, audio_file_path: str) -> List[TranscriptSegment]:
-        # Create a transcription job
-        job = self.client.speech_to_text_job.create_job(
-            model="saaras:v3",
-            mode="transcribe",
-            language_code="unknown",
-            with_diarization=True,
-            num_speakers=2,
-        )
+        temp_file_path = None
+        target_path = audio_file_path
 
-        job.upload_files(file_paths=[audio_file_path])
-        job.start()
-        job.wait_until_complete()
+        if audio_file_path.startswith("gs://"):
+            client = storage.Client()
+            parsed = urllib.parse.urlparse(audio_file_path)
+            bucket = client.bucket(parsed.netloc)
+            blob = bucket.blob(parsed.path.lstrip("/"))
 
-        file_results = job.get_file_results()
+            suffix = os.path.splitext(audio_file_path)[1]
+            fd, temp_file_path = tempfile.mkstemp(suffix=suffix)
+            os.close(fd)
 
-        if not file_results["successful"]:
-            error_message = "Unknown error"
-            if file_results["failed"]:
-                error_message = file_results["failed"][0].get(
-                    "error_message", error_message
-                )
-            raise RuntimeError(f"Sarvam AI transcription failed: {error_message}")
+            blob.download_to_filename(temp_file_path)
+            target_path = temp_file_path
 
-        # Download outputs
-        output_dir = "output"
-        job.download_outputs(output_dir=output_dir)
+        try:
+            # Create a transcription job
+            job = self.client.speech_to_text_job.create_job(
+                model="saaras:v3",
+                mode="transcribe",
+                language_code="unknown",
+                with_diarization=True,
+                num_speakers=2,
+            )
 
-        # Determine the downloaded file path
-        # Sarvam outputs a JSON file named like the uploaded file + .json
-        # (e.g. test.ogg -> test.ogg.json in the output_dir)
-        original_filename = os.path.basename(audio_file_path)
-        json_output_path = os.path.join(output_dir, f"{original_filename}.json")
+            job.upload_files(file_paths=[target_path])
+            job.start()
+            job.wait_until_complete()
 
-        if not os.path.exists(json_output_path):
-            raise FileNotFoundError(f"Transcript JSON not found at {json_output_path}")
+            file_results = job.get_file_results()
 
-        return self._parse_json_result(json_output_path)
+            if not file_results["successful"]:
+                error_message = "Unknown error"
+                if file_results["failed"]:
+                    error_message = file_results["failed"][0].get(
+                        "error_message", error_message
+                    )
+                raise RuntimeError(f"Sarvam AI transcription failed: {error_message}")
+
+            # Download outputs
+            output_dir = "output"
+            job.download_outputs(output_dir=output_dir)
+
+            # Determine the downloaded file path
+            # Sarvam outputs a JSON file named like the uploaded file + .json
+            # (e.g. test.ogg -> test.ogg.json in the output_dir)
+            original_filename = os.path.basename(target_path)
+            json_output_path = os.path.join(output_dir, f"{original_filename}.json")
+
+            if not os.path.exists(json_output_path):
+                raise FileNotFoundError(f"Transcript JSON not found at {json_output_path}")
+
+            return self._parse_json_result(json_output_path)
+        finally:
+            if temp_file_path and os.path.exists(temp_file_path):
+                os.remove(temp_file_path)
 
     def _parse_json_result(self, json_path: str) -> List[TranscriptSegment]:
         """

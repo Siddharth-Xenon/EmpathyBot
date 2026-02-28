@@ -1,11 +1,11 @@
-import os
-import shutil
+
 from datetime import datetime
 from typing import Any, Dict, List
 
 from fastapi import UploadFile
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from bson import ObjectId
+from google.cloud import storage
 
 from app.config import settings
 from app.repositories.session_repository import SessionRepository
@@ -21,8 +21,8 @@ from app.services.ai_features.analysis_feature import AnalysisFeature
 from app.services.ai_features.summarize_feature import SummarizeFeature
 from app.services.ai_features.documentation_feature import DocumentationFeature
 
-UPLOAD_DIR = "uploads"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+# GCS Bucket for audio storage
+GCS_BUCKET_NAME = "empathy-audio-uploads-project-8ce44e60-1ef1-431b-b4f"
 
 FEATURE_REGISTRY: Dict[str, IAServiceFeature] = {
     ArtifactType.ANALYSIS: AnalysisFeature(),
@@ -59,29 +59,36 @@ class SessionService:
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         filename = f"{timestamp}_{file.filename}"
-        file_path = os.path.join(UPLOAD_DIR, filename)
 
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        # Upload directly to Google Cloud Storage
+        storage_client = storage.Client()
+        bucket = storage_client.bucket(GCS_BUCKET_NAME)
+        blob = bucket.blob(filename)
 
-        await self.session_repo.update_audio_path(session_id, file_path)
+        # Upload from file-like object
+        blob.upload_from_file(file.file, content_type=file.content_type)
+
+        # The stored path is now the GCS URI
+        gcs_uri = f"gs://{GCS_BUCKET_NAME}/{filename}"
+
+        await self.session_repo.update_audio_path(session_id, gcs_uri)
 
         # Create transcription record
         transcription_id = await self.transcription_repo.create(
             session_id=session_id,
             provider=settings.transcription_provider,
-            raw_audio_path=file_path,
+            raw_audio_path=gcs_uri,
         )
 
         # Run transcription synchronously (provider is sync)
-        transcript = self.transcription_service.transcribe_file(file_path)
+        transcript = self.transcription_service.transcribe_file(gcs_uri)
         await self.transcription_repo.update_transcript(transcription_id, transcript)
         await self.session_repo.update_status(session_id, "transcribed")
 
         return {
             "session_id": session_id,
             "transcription_id": transcription_id,
-            "audio_path": file_path,
+            "audio_path": gcs_uri,
             "provider": settings.transcription_provider,
             "transcript": transcript,
         }
