@@ -1,0 +1,28 @@
+﻿build:
+  images:
+  - gcr.io/project-8ce44e60-1ef1-431b-b4f/github.com/siddharth-xenon/empathybot:$COMMIT_SHA
+  options:
+    logging: CLOUD_LOGGING_ONLY
+  steps:
+  - args:
+    - build
+    - -t
+    - gcr.io/project-8ce44e60-1ef1-431b-b4f/github.com/siddharth-xenon/empathybot:$COMMIT_SHA
+    - .
+    name: gcr.io/cloud-builders/docker
+createTime: '2026-02-28T20:25:00.202401559Z'
+description: Build and deploy to Cloud Run service empathy-backend on push to "^main$"
+github:
+  name: EmpathyBot
+  owner: Siddharth-Xenon
+  push:
+    branch: ^main$
+id: c95a94b4-4413-4d03-a637-99a8b50283ba
+includeBuildLogs: INCLUDE_BUILD_LOGS_WITH_STATUS
+name: rmgpgab-empathy-backend-asia-south1-Siddharth-Xenon-EmpathyBjzy
+resourceName: projects/project-8ce44e60-1ef1-431b-b4f/locations/global/triggers/c95a94b4-4413-4d03-a637-99a8b50283ba
+serviceAccount: projects/project-8ce44e60-1ef1-431b-b4f/serviceAccounts/688624784713-compute@developer.gserviceaccount.com
+tags:
+- gcp-cloud-build-deploy-cloud-run
+- gcp-cloud-build-deploy-cloud-run-managed
+- empathy-backend
