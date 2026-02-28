@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import {
   sessionsService,
+  transcribeService,
   Session,
   Transcription,
   Artifact,
@@ -226,6 +227,20 @@ function SessionDetailInner() {
       console.error(`Failed to run ${feature}:`, e);
     } finally {
       setRunningFeature(null);
+    }
+  }
+
+  function handleSourceClick(segmentId: string) {
+    if (!transcription || !transcription.transcript) return;
+    const segment = transcription.transcript.find(s => s.id === segmentId);
+    if (segment && segment.start_time !== undefined) {
+      setActiveTab("transcript");
+      // Use setTimeout to allow the tab to render before seeking/scrolling
+      setTimeout(() => {
+        seekTo(segment.start_time!);
+      }, 50);
+    } else {
+      setActiveTab("transcript");
     }
   }
 
@@ -461,17 +476,13 @@ function SessionDetailInner() {
                   hasTranscript ? (
                     <TranscriptView segments={transcription!.transcript} currentTime={currentTime} isPlaying={isPlaying} onSeekAndPlay={(t) => { seekTo(t); const el = audioRef.current; if (el && el.paused) { el.play(); setIsPlaying(true); } }} />
                   ) : (
-                    <EmptyState
-                      icon="record_voice_over"
-                      title="No Transcript Yet"
-                      description="Upload a session recording to generate a diarized transcript automatically."
-                    />
+                    <UploadState sessionId={sessionId!} onUploadComplete={() => window.location.reload()} />
                   )
                 )}
 
                 {activeTab === "notes" && (
                   documentationArtifact ? (
-                    <DocumentationView artifact={documentationArtifact} />
+                    <DocumentationView artifact={documentationArtifact} onSourceClick={handleSourceClick} />
                   ) : (
                     <EmptyState
                       icon="description"
@@ -636,7 +647,47 @@ function TranscriptView({ segments, currentTime, isPlaying, onSeekAndPlay }: { s
   );
 }
 
-function DocumentationView({ artifact }: { artifact: Artifact }) {
+function SourceTag({ sources, onNavigate }: { sources: Record<string, string>; onNavigate: (segmentId: string) => void }) {
+  const keys = Object.keys(sources);
+  if (keys.length === 0) return null;
+
+  const count = keys.length;
+  const label = count === 1 ? "[1 source]" : `[${count} sources]`;
+  const firstId = keys[0];
+
+  return (
+    <span className="relative inline-flex items-center group ml-1.5 align-middle">
+      <button
+        onClick={() => onNavigate(firstId)}
+        className="text-[10px] font-medium text-sage-text bg-transparent hover:text-sage-700 transition-colors cursor-pointer"
+        title={count === 1 ? "Navigate to source" : "Click to view first source, or hover for all"}
+      >
+        {label}
+      </button>
+
+      {/* Tooltip Content */}
+      <span className="absolute bottom-full right-0 -mr-2 mb-1 w-64 p-1 rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-[100] cursor-default flex flex-col text-left whitespace-normal bg-stone-800 ring-1 ring-white/10">
+        <span className="max-h-60 overflow-y-auto custom-scrollbar flex flex-col">
+          {Object.entries(sources).map(([id, text], idx) => (
+            <span
+              key={id}
+              onClick={(e) => { e.stopPropagation(); onNavigate(id); }}
+              className={`flex flex-col p-2.5 rounded-lg cursor-pointer hover:bg-stone-700 transition-colors ${idx > 0 ? "mt-1 border-t border-stone-600/50 pt-3" : ""} ${count === 1 ? "!rounded-lg" : ""}`}
+            >
+              <span className="flex items-center justify-between mb-1.5">
+                <span className="text-stone-400 text-[9px] uppercase tracking-wider font-semibold">Segment {id.slice(0, 5)}</span>
+                <span className="material-symbols-outlined text-[12px] text-stone-400">arrow_forward</span>
+              </span>
+              <span className="font-light leading-relaxed text-[11.5px] text-stone-100">&quot;{text}&quot;</span>
+            </span>
+          ))}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function DocumentationView({ artifact, onSourceClick }: { artifact: Artifact; onSourceClick?: (segmentId: string) => void }) {
   const content = artifact.content;
   const sections = content.content;
   const docFormat = content.document_format || "Document";
@@ -674,9 +725,19 @@ function DocumentationView({ artifact }: { artifact: Artifact }) {
                 ) : typeof section.content_blocks === "string" ? (
                   <p className="whitespace-pre-wrap">{section.content_blocks}</p>
                 ) : Array.isArray(section.content_blocks) ? (
-                  section.content_blocks.map((block, j) => (
-                    <p key={j} className="whitespace-pre-wrap">{typeof block === "string" ? block : block.text}</p>
-                  ))
+                  section.content_blocks.map((block: any, j: number) => {
+                    if (typeof block === "string") {
+                      return <p key={j} className="whitespace-pre-wrap">{block}</p>;
+                    }
+                    return (
+                      <span key={j} className="whitespace-pre-wrap leading-relaxed block w-full mb-2">
+                        {block.text}
+                        {block.source_line_ids && Object.keys(block.source_line_ids).length > 0 && (
+                          <SourceTag sources={block.source_line_ids} onNavigate={onSourceClick ? onSourceClick : () => { }} />
+                        )}
+                      </span>
+                    );
+                  })
                 ) : (
                   <p className="text-stone-400 italic">Unable to display content.</p>
                 )}
@@ -735,6 +796,82 @@ function EmptyState({ icon, title, description }: { icon: string; title: string;
         </div>
         <h3 className="text-xl font-medium text-stone-700 mb-3">{title}</h3>
         <p className="text-stone-400 font-light leading-relaxed text-sm">{description}</p>
+      </div>
+    </div>
+  );
+}
+
+function UploadState({ sessionId, onUploadComplete }: { sessionId: string; onUploadComplete: () => void }) {
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = async (file: File) => {
+    if (!file || isUploading) return;
+    setIsUploading(true);
+    try {
+      await transcribeService.uploadSessionAudio(sessionId, file);
+      onUploadComplete();
+    } catch (e: any) {
+      console.error("Upload failed", e);
+      alert(e.message || "Upload failed");
+      setIsUploading(false);
+    }
+  };
+
+  return (
+    <div
+      className={`flex-1 flex flex-col items-center justify-center p-12 text-center min-h-[400px] relative transition-colors duration-200 ${isDragOver ? 'bg-sage-light/20 border-2 border-dashed border-sage-text/30 rounded-2xl m-4' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
+      onDragLeave={() => setIsDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragOver(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file) handleFile(file);
+      }}
+    >
+      <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+      <div className="w-full max-w-md mx-auto relative z-10">
+        <div className="flex justify-center mb-8">
+          <div className="relative">
+            <div className="size-16 bg-white border border-stone-200 rounded-xl shadow-sm flex items-center justify-center transform rotate-3 z-10 relative transition-transform duration-300 hover:rotate-6">
+              <span className="material-symbols-outlined text-stone-400 text-3xl font-light">
+                {isUploading ? "hourglass_empty" : "audio_file"}
+              </span>
+            </div>
+            <div className="size-16 bg-stone-50 border border-stone-100 rounded-xl flex items-center justify-center absolute top-0 left-0 transform -rotate-6 -z-0"></div>
+          </div>
+        </div>
+        <h3 className="text-xl font-medium text-stone-700 mb-3">
+          {isUploading ? "Uploading & Processing..." : "No Transcript Yet"}
+        </h3>
+        <p className="text-stone-400 font-light leading-relaxed text-sm mb-6">
+          {isUploading
+            ? "Please wait while we securely process the audio file."
+            : "Drop an audio file here, or browse your device to upload and generate a diarized transcript automatically."}
+        </p>
+        {!isUploading && (
+          <>
+            <input
+              type="file"
+              ref={fileInputRef}
+              className="hidden"
+              accept="audio/*"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleFile(file);
+              }}
+            />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="px-5 py-2.5 bg-white border border-stone-200 hover:bg-stone-50 text-stone-700 text-sm font-medium rounded-xl transition-all shadow-sm inline-flex items-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[18px]">upload</span>
+              Browse File
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

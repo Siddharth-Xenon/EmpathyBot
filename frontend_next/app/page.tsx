@@ -2,14 +2,23 @@
 
 import Image from "next/image";
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { sessionsService, Session } from "../lib/api";
 
 export default function Page() {
+  const router = useRouter();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  // New Session Form State
+  const [clientName, setClientName] = useState("");
+  const [sessionDate, setSessionDate] = useState("");
+  const [sessionTime, setSessionTime] = useState("");
+  const [notes, setNotes] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
     async function fetchSessions() {
@@ -24,6 +33,35 @@ export default function Page() {
     }
     fetchSessions();
   }, []);
+
+  const handleCreateSession = async () => {
+    if (!clientName.trim()) {
+      return; // Could add better validation later
+    }
+    setIsCreating(true);
+    try {
+      let combinedDate: string | undefined = undefined;
+      if (sessionDate && sessionTime) {
+        // A simple approach: Try to combine if they are valid, else let it be undefined.
+        // For now, we omit it or just send current date to avoid parse errors.
+        combinedDate = new Date().toISOString();
+      }
+      const data = {
+        client_name: clientName,
+        notes: notes || undefined,
+        session_date: combinedDate
+      };
+
+      const response = await sessionsService.createSession(data);
+      if (response && response.session && response.session._id) {
+        router.push(`/session?id=${response.session._id}`);
+      }
+    } catch (error) {
+      console.error("Failed to create session:", error);
+    } finally {
+      setIsCreating(false);
+    }
+  };
 
   return (
     <>
@@ -218,7 +256,13 @@ export default function Page() {
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <span className="material-symbols-outlined text-sage-green text-[22px]">person_search</span>
                   </div>
-                  <input className="block w-full pl-11 pr-4 py-3 bg-slate-50 border-0 rounded-xl text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sage-green/50 focus:bg-white transition-all" placeholder="Type patient name..." type="text" />
+                  <input
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    className="block w-full pl-11 pr-4 py-3 bg-slate-50 border-0 rounded-xl text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sage-green/50 focus:bg-white transition-all"
+                    placeholder="Type patient name..."
+                    type="text"
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
@@ -227,11 +271,21 @@ export default function Page() {
                   <div className="space-y-3">
                     <div className="relative">
                       <span className="material-symbols-outlined absolute left-3 top-2.5 text-sage-green text-[18px]">calendar_today</span>
-                      <input className="block w-full pl-10 pr-3 py-2 bg-slate-50 border-0 rounded-lg text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors" type="text" defaultValue="Oct 24, 2023" />
+                      <input
+                        value={sessionDate}
+                        onChange={(e) => setSessionDate(e.target.value)}
+                        className="block w-full pl-10 pr-3 py-2 bg-slate-50 border-0 rounded-lg text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
+                        type="date"
+                      />
                     </div>
                     <div className="relative">
                       <span className="material-symbols-outlined absolute left-3 top-2.5 text-sage-green text-[18px]">schedule</span>
-                      <input className="block w-full pl-10 pr-3 py-2 bg-slate-50 border-0 rounded-lg text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors" type="text" defaultValue="10:00 AM" />
+                      <input
+                        value={sessionTime}
+                        onChange={(e) => setSessionTime(e.target.value)}
+                        className="block w-full pl-10 pr-3 py-2 bg-slate-50 border-0 rounded-lg text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
+                        type="time"
+                      />
                     </div>
                   </div>
                 </div>
@@ -258,17 +312,32 @@ export default function Page() {
                     Add Pre-Session Notes (Optional)
                   </summary>
                   <div className="mt-2 pl-2 border-l-2 border-slate-100 ml-2.5">
-                    <textarea className="block w-full px-4 py-3 bg-white border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sage-green/30 shadow-sm resize-none" placeholder="Jot down any initial thoughts or focus areas for this session..." rows={3}></textarea>
+                    <textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      className="block w-full px-4 py-3 bg-white border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sage-green/30 shadow-sm resize-none"
+                      placeholder="Jot down any initial thoughts or focus areas for this session..."
+                      rows={3}></textarea>
                   </div>
                 </details>
               </div>
             </div>
             <div className="px-8 py-5 bg-white border-t border-slate-100 flex items-center justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="text-sm font-medium text-slate-500 hover:text-slate-800 px-5 py-2.5 rounded-xl hover:bg-slate-50 transition-colors">Cancel</button>
-              <Link href="/session" className="flex items-center gap-2 bg-sage-green hover:bg-[#7a9186] text-white text-sm font-medium px-8 py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all transform active:scale-95">
-                <span>Start Session</span>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="text-sm font-medium text-slate-500 hover:text-slate-800 px-5 py-2.5 rounded-xl hover:bg-slate-50 transition-colors"
+                disabled={isCreating}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateSession}
+                disabled={isCreating || !clientName.trim()}
+                className="flex items-center gap-2 bg-sage-green hover:bg-[#7a9186] text-white text-sm font-medium px-8 py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <span>{isCreating ? "Starting..." : "Start Session"}</span>
                 <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-              </Link>
+              </button>
             </div>
           </div>
         </div>

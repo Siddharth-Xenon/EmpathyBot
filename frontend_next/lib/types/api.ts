@@ -84,7 +84,8 @@ export interface RunFeatureResponse {
 
 export interface ContentBlock {
     text: string;
-    source_line_ids?: number[];
+    source_line_ids?: Record<string, string>;
+    has_unverified_claims?: boolean;
 }
 
 export interface ArtifactContentSection {

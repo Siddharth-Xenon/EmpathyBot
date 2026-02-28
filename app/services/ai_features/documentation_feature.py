@@ -26,6 +26,10 @@ class NoteContentBlock(BaseModel):
     source_line_ids: List[int] = Field(
         description="List of transcript line IDs supporting this sentence."
     )
+    has_unverified_claims: bool = Field(
+        default=False,
+        description="Indicates if the LLM hallucinated the source IDs or provided none"
+    )
 
 
 class NoteSection(BaseModel):
@@ -55,13 +59,10 @@ class DocumentationFeature(IAServiceFeature):
     def _format_transcript_for_prompt(self, transcript: List[Dict[str, Any]]) -> str:
         lines = []
         for index, item in enumerate(transcript):
-            # item typically has "speaker", "text", "start", "end"
-            # We prefix with line ID for traceability.
             speaker = item.get("speaker", "UNKNOWN")
             text = item.get("text", "")
-            lines.append(f"[{index}] {speaker}: {text}")
+            lines.append(f'<t id="{index}" s="{speaker}">{text}</t>')
         return "\n".join(lines)
-
     async def _detect_risk(self, formatted_transcript: str) -> Dict[str, Any]:
         system_instruction = (
             "You are a clinical risk detection AI. Analyze the therapy transcript and determine if there are explicit statements "
@@ -84,8 +85,27 @@ class DocumentationFeature(IAServiceFeature):
                 "flagged_line_ids": [],
             }
 
+    def _verify_source_ids(
+        self,
+        note_sections: List[NoteSection],
+        transcript_len: int
+    ) -> List[NoteSection]:
+        """
+        Strip out any source_line_ids that don't correspond to a real
+        transcript line. Catches hallucinated IDs before they reach the UI.
+        """
+        valid_ids = {i for i in range(transcript_len)}
+
+        for section in note_sections:
+            for block in section.content_blocks:
+                original = block.source_line_ids
+                block.source_line_ids = [i for i in original if i in valid_ids]
+                block.has_unverified_claims = len(block.source_line_ids) == 0
+
+        return note_sections
+
     async def _generate_note(
-        self, formatted_transcript: str, template: Dict[str, Any]
+        self, formatted_transcript: str, template: Dict[str, Any], transcript_len: int
     ) -> Dict[str, Any]:
         # Extract sections constraints to guide the LLM
         sections_info = ""
@@ -104,9 +124,9 @@ class DocumentationFeature(IAServiceFeature):
 
         system_instruction = (
             "You are an expert clinical psychologist writing session documentation. "
-            "You will be provided a therapy session transcript where each line starts with an integer ID like [0], [1].\n"
+            "You will be provided a therapy session transcript where each speaker utterance is enclosed in a `<t id=\"X\" s=\"Speaker\">` XML tag.\n"
             "Your task is to write a comprehensive clinical note matching the requested template sections.\n"
-            "Crucially, for every analytical sentence you generate, provide an array of the transcript line IDs that support it.\n"
+            "Crucially, for every analytical sentence you generate, provide an array of the transcript line IDs (the `id` attribute) that support it.\n"
             "DO NOT include direct PII if unnecessary. Synthesize and be professional.\n\n"
             f"Here are the requested template sections to fill out:\n{sections_info}"
         )
@@ -118,6 +138,7 @@ class DocumentationFeature(IAServiceFeature):
                 system_prompt=system_instruction,
                 temperature=0.2,
             )
+            result.note_sections = self._verify_source_ids(result.note_sections, transcript_len)
             return result.model_dump()
         except Exception as e:
             return {
@@ -144,7 +165,7 @@ class DocumentationFeature(IAServiceFeature):
         3. Generate Note based on template
         """
 
-        # Format the transcript into string with [ID] prefix
+        # Format the transcript into string with <t id="X"> XML tags
         formatted_transcript = self._format_transcript_for_prompt(transcript)
 
         # 1. Run Risk Detection (Optional: Could be parallelized via asyncio.gather)
@@ -155,7 +176,19 @@ class DocumentationFeature(IAServiceFeature):
         template = session_metadata.get("template", {})
 
         # 3. Generate Note
-        note_content = await self._generate_note(formatted_transcript, template)
+        note_content = await self._generate_note(formatted_transcript, template, len(transcript))
+
+        # Rewrite source_line_ids from List[int] to Dict[str, str] mapping segment ID to text
+        for section in note_content.get("note_sections", []):
+            for block in section.get("content_blocks", []):
+                original_ids = block.get("source_line_ids", [])
+                mapped_sources = {}
+                for i in original_ids:
+                    if isinstance(i, int) and 0 <= i < len(transcript):
+                        segment = transcript[i]
+                        seg_id = str(segment.get("id", i))
+                        mapped_sources[seg_id] = segment.get("text", "")
+                block["source_line_ids"] = mapped_sources
 
         return {
             "type": "documentation",
