@@ -1,6 +1,6 @@
 import os
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from google.cloud import storage
 from typing import Optional
@@ -183,11 +183,11 @@ async def get_artifacts(
 @router.get(
     "/{session_id}/audio",
     summary="Stream the session's audio file",
-    description="Returns the uploaded audio file for the given session as a streaming download from Google Cloud Storage.",
+    description="Returns the uploaded audio file for the given session as a streaming download from Google Cloud Storage with Range request support for seeking.",
     responses={404: {"description": "No audio file found for this session."}},
 )
-async def get_audio(session_id: str):
-    """Stream the audio file from Google Cloud Storage."""
+async def get_audio(session_id: str, request: Request):
+    """Stream the audio file from Google Cloud Storage with Range support."""
     service = await _get_service()
     session = await service.get_session(session_id)
     if not session:
@@ -197,44 +197,117 @@ async def get_audio(session_id: str):
     if not audio_path:
         raise HTTPException(status_code=404, detail="No audio file found for this session")
 
+    range_header = request.headers.get("Range")
+
     # If it's a GCS URI (e.g. gs://bucket-name/filename.wav)
     if audio_path.startswith("gs://"):
-        # Parse bucket and blob name
         parts = audio_path.replace("gs://", "").split("/", 1)
         if len(parts) != 2:
             raise HTTPException(status_code=500, detail="Invalid GCS URI in database.")
-        
+
         bucket_name, blob_name = parts
-        
+
         storage_client = storage.Client()
         bucket = storage_client.bucket(bucket_name)
         blob = bucket.blob(blob_name)
-        
+
+        blob.reload()  # Get metadata like size
+
         if not blob.exists():
             raise HTTPException(status_code=404, detail="Audio file not found in storage.")
-            
+
+        file_size = blob.size
+
+        start = 0
+        end = file_size - 1
+        status_code = 200
+
+        if range_header:
+            start, end = parse_range_header(range_header, file_size)
+            status_code = 206
+
         def iterfile():
-            # Download file as a stream in chunks
+            # Download file as a stream in chunks for the specific range
             with blob.open("rb") as f:
-                while chunk := f.read(8192):
+                f.seek(start)
+                bytes_to_read = end - start + 1
+                while bytes_to_read > 0:
+                    chunk_size = min(8192, bytes_to_read)
+                    chunk = f.read(chunk_size)
+                    if not chunk:
+                        break
                     yield chunk
+                    bytes_to_read -= len(chunk)
+
+        headers = {
+            "Content-Disposition": f"inline; filename={blob_name}",
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(end - start + 1),
+        }
+        if status_code == 206:
+            headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
 
         return StreamingResponse(
             iterfile(), 
-            media_type="audio/mpeg", # Or determine dynamically
-            headers={"Content-Disposition": f"inline; filename={blob_name}"}
+            media_type="audio/mpeg",
+            status_code=status_code,
+            headers=headers
         )
-    
+
     # Fallback for old local files (mostly for local development before the migration)
     if not os.path.isfile(audio_path):
         raise HTTPException(status_code=404, detail="Audio file not found locally")
-        
+
+    file_size = os.path.getsize(audio_path)
+    start = 0
+    end = file_size - 1
+    status_code = 200
+
+    if range_header:
+        start, end = parse_range_header(range_header, file_size)
+        status_code = 206
+
     def iter_local():
-        with open(audio_path, mode="rb") as file_like:
-            yield from file_like
+        with open(audio_path, mode="rb") as f:
+            f.seek(start)
+            bytes_to_read = end - start + 1
+            while bytes_to_read > 0:
+                chunk_size = min(8192, bytes_to_read)
+                chunk = f.read(chunk_size)
+                if not chunk:
+                    break
+                yield chunk
+                bytes_to_read -= len(chunk)
+
+    headers = {
+        "Content-Disposition": f"inline; filename={os.path.basename(audio_path)}",
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(end - start + 1),
+    }
+    if status_code == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
 
     return StreamingResponse(
         iter_local(),
         media_type="audio/mpeg",
-        headers={"Content-Disposition": f"inline; filename={os.path.basename(audio_path)}"}
+        status_code=status_code,
+        headers=headers
     )
+
+
+def parse_range_header(range_header: str, file_size: int) -> tuple[int, int]:
+    try:
+        if not range_header.startswith("bytes="):
+            return 0, file_size - 1
+            
+        ranges = range_header.replace("bytes=", "").split("-")
+        start = int(ranges[0]) if ranges[0] else 0
+        end = int(ranges[1]) if len(ranges) > 1 and ranges[1] else file_size - 1
+        
+        # Ensure within bounds
+        start = max(0, min(start, file_size - 1))
+        end = max(start, min(end, file_size - 1))
+
+        return start, end
+    except ValueError:
+        return 0, file_size - 1

@@ -208,13 +208,15 @@ function SessionDetailInner() {
     analysis: "insights",
   };
 
-  async function handleFeatureClick(feature: 'analysis' | 'summary' | 'documentation') {
+  async function handleFeatureClick(feature: 'analysis' | 'summary' | 'documentation', forceRegenerate: boolean = false) {
     if (!sessionId || !hasTranscript || runningFeature) return;
 
-    const existing = artifacts.find(a => a.artifact_type === feature);
-    if (existing) {
-      setActiveTab(featureToTab[feature] || "notes");
-      return;
+    if (!forceRegenerate) {
+      const existing = artifacts.find(a => a.artifact_type === feature);
+      if (existing) {
+        setActiveTab(featureToTab[feature] || "notes");
+        return;
+      }
     }
 
     setRunningFeature(feature);
@@ -482,7 +484,12 @@ function SessionDetailInner() {
 
                 {activeTab === "notes" && (
                   documentationArtifact ? (
-                    <DocumentationView artifact={documentationArtifact} onSourceClick={handleSourceClick} />
+                    <DocumentationView
+                      artifact={documentationArtifact}
+                      onSourceClick={handleSourceClick}
+                      onRegenerate={() => handleFeatureClick("documentation", true)}
+                      isRegenerating={runningFeature === "documentation"}
+                    />
                   ) : (
                     <EmptyState
                       icon="description"
@@ -687,7 +694,17 @@ function SourceTag({ sources, onNavigate }: { sources: Record<string, string>; o
   );
 }
 
-function DocumentationView({ artifact, onSourceClick }: { artifact: Artifact; onSourceClick?: (segmentId: string) => void }) {
+function DocumentationView({
+  artifact,
+  onSourceClick,
+  onRegenerate,
+  isRegenerating
+}: {
+  artifact: Artifact;
+  onSourceClick?: (segmentId: string) => void;
+  onRegenerate?: () => void;
+  isRegenerating?: boolean;
+}) {
   const content = artifact.content;
   const sections = content.content;
   const docFormat = content.document_format || "Document";
@@ -699,9 +716,33 @@ function DocumentationView({ artifact, onSourceClick }: { artifact: Artifact; on
           <span className="material-symbols-outlined text-sage-text text-[22px]">description</span>
           <h3 className="text-lg font-medium text-stone-800">{docFormat} Notes</h3>
         </div>
-        <span className="text-[10px] text-stone-300 font-light">
-          Generated {formatRelative(artifact.created_at)}
-        </span>
+        <div className="flex items-center gap-3">
+          {onRegenerate && (
+            <button
+              onClick={onRegenerate}
+              disabled={isRegenerating}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${isRegenerating
+                  ? "bg-stone-50 text-stone-400 cursor-wait"
+                  : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-800"
+                }`}
+            >
+              {isRegenerating ? (
+                <>
+                  <div className="size-3 border-2 border-stone-200 border-t-stone-400 rounded-full animate-spin"></div>
+                  Generating...
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[14px]">refresh</span>
+                  Regenerate
+                </>
+              )}
+            </button>
+          )}
+          <span className="text-[10px] text-stone-300 font-light hidden sm:inline-block">
+            Generated {formatRelative(artifact.created_at)}
+          </span>
+        </div>
       </div>
 
       {content.risk_flags && content.risk_flags.risk_detected && (
