@@ -1,4 +1,7 @@
+import os
+
 from fastapi import APIRouter, UploadFile, File, HTTPException, Query
+from fastapi.responses import FileResponse
 from typing import Optional
 
 from app.database import get_database
@@ -174,3 +177,27 @@ async def get_artifacts(
     service = await _get_service()
     artifacts = await service.get_artifacts(session_id, artifact_type)
     return {"status": "success", "artifacts": artifacts}
+
+
+@router.get(
+    "/{session_id}/audio",
+    summary="Stream the session's audio file",
+    description="Returns the uploaded audio file for the given session as a streaming download.",
+    responses={404: {"description": "No audio file found for this session."}},
+)
+async def get_audio(session_id: str):
+    """Stream the raw audio file that was uploaded for this session."""
+    service = await _get_service()
+    session = await service.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    audio_path = session.get("audio_file_path")
+    if not audio_path or not os.path.isfile(audio_path):
+        raise HTTPException(status_code=404, detail="No audio file found for this session")
+
+    return FileResponse(
+        audio_path,
+        media_type="audio/mpeg",
+        filename=os.path.basename(audio_path),
+    )

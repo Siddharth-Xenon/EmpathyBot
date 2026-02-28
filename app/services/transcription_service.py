@@ -1,6 +1,7 @@
-from typing import List, Dict, Any
+from typing import List
 from app.config import settings
 from app.services.transcription.base import TranscriptionProvider
+from app.models.transcription import TranscriptSegment
 
 
 class TranscriptionService:
@@ -30,7 +31,7 @@ class TranscriptionService:
         else:
             raise ValueError(f"Unknown transcription provider: {provider_name}")
 
-    def transcribe_file(self, audio_file_path: str) -> List[Dict[str, Any]]:
+    def transcribe_file(self, audio_file_path: str) -> List[TranscriptSegment]:
         """
         Executes the transcription process using the active provider.
         """

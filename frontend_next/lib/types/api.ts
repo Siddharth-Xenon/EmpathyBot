@@ -15,10 +15,11 @@ export interface ChatResponse {
 }
 
 export interface TranscriptSegment {
+    id: string;
     speaker: string;
     text: string;
-    start: number;
-    end: number;
+    start_time?: number;
+    end_time?: number;
 }
 
 export interface TranscribeResponse {
@@ -54,11 +55,18 @@ export interface ListSessionsResponse {
     sessions: Session[];
 }
 
-export interface TranscriptionFeatureResponse {
-    status: string;
+export interface Transcription {
     session_id: string;
     provider: string;
     transcript: TranscriptSegment[];
+    raw_audio_path?: string;
+    status?: string;
+    created_at?: string;
+}
+
+export interface TranscriptionResponse {
+    status: string;
+    transcription: Transcription;
 }
 
 export interface UploadAudioResponse {
@@ -71,13 +79,44 @@ export interface UploadAudioResponse {
 export interface RunFeatureResponse {
     status: string;
     artifact_id: string;
-    // Dynamic fields may follow, but typically it returns artifact data
+    [key: string]: any;
+}
+
+export interface ContentBlock {
+    text: string;
+    source_line_ids?: number[];
+}
+
+export interface ArtifactContentSection {
+    section_name: string;
+    content_blocks: string | ContentBlock[];
+}
+
+export interface ArtifactContent {
+    type: string;
+    session_id: string;
+    document_format?: string;
+    content?: ArtifactContentSection[];
+    risk_flags?: {
+        risk_detected: boolean;
+        risk_type: string[];
+        explanation: string;
+        flagged_line_ids: string[];
+    };
+    metadata?: {
+        model_used: string;
+        template_id?: string;
+    };
     [key: string]: any;
 }
 
 export interface Artifact {
-    type: string;
-    content: string;
+    _id: string;
+    session_id: string;
+    artifact_type: string;
+    content: ArtifactContent;
+    status: string;
+    created_at: string;
 }
 
 export interface ArtifactsResponse {

@@ -1,6 +1,7 @@
 import os
-from typing import List, Dict, Any
+from typing import List, Any
 from app.services.transcription.base import TranscriptionProvider
+from app.models.transcription import TranscriptSegment
 from google.cloud import speech_v1p1beta1 as speech
 
 
@@ -15,7 +16,7 @@ class GoogleProvider(TranscriptionProvider):
 
         self.client = speech.SpeechClient()
 
-    def transcribe(self, audio_file_path: str) -> List[Dict[str, Any]]:
+    def transcribe(self, audio_file_path: str) -> List[TranscriptSegment]:
         with open(audio_file_path, "rb") as audio_file:
             content = audio_file.read()
 
@@ -40,7 +41,7 @@ class GoogleProvider(TranscriptionProvider):
 
         return self._format_diarization_response(response)
 
-    def _format_diarization_response(self, response: Any) -> List[Dict[str, Any]]:
+    def _format_diarization_response(self, response: Any) -> List[TranscriptSegment]:
         """
         Parses the Google STT response to extract standardized speaker-separated transcripts.
         """
@@ -53,7 +54,7 @@ class GoogleProvider(TranscriptionProvider):
 
         words_info = result.alternatives[0].words
 
-        transcripts = []
+        transcripts: List[TranscriptSegment] = []
         current_speaker = None
         current_transcript = []
 
@@ -68,26 +69,26 @@ class GoogleProvider(TranscriptionProvider):
                 current_transcript.append(word)
             else:
                 transcripts.append(
-                    {
-                        "speaker": f"Speaker {current_speaker}",
-                        "text": " ".join(current_transcript),
-                    }
+                    TranscriptSegment(
+                        speaker=f"Speaker {current_speaker}",
+                        text=" ".join(current_transcript),
+                    )
                 )
                 current_speaker = speaker_tag
                 current_transcript = [word]
 
         if current_transcript:
             transcripts.append(
-                {
-                    "speaker": f"Speaker {current_speaker}",
-                    "text": " ".join(current_transcript),
-                }
+                TranscriptSegment(
+                    speaker=f"Speaker {current_speaker}",
+                    text=" ".join(current_transcript),
+                )
             )
 
-        consolidated = []
+        consolidated: List[TranscriptSegment] = []
         for t in transcripts:
-            if consolidated and consolidated[-1]["speaker"] == t["speaker"]:
-                consolidated[-1]["text"] += " " + t["text"]
+            if consolidated and consolidated[-1].speaker == t.speaker:
+                consolidated[-1].text += " " + t.text
             else:
                 consolidated.append(t)
 

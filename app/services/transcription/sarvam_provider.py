@@ -1,9 +1,10 @@
 import os
 import json
-from typing import List, Dict, Any
+from typing import List
 from sarvamai import SarvamAI
 from app.config import settings
 from app.services.transcription.base import TranscriptionProvider
+from app.models.transcription import TranscriptSegment
 
 
 class SarvamProvider(TranscriptionProvider):
@@ -14,7 +15,7 @@ class SarvamProvider(TranscriptionProvider):
     def __init__(self):
         self.client = SarvamAI(api_subscription_key=settings.sarvam_api_key)
 
-    def transcribe(self, audio_file_path: str) -> List[Dict[str, Any]]:
+    def transcribe(self, audio_file_path: str) -> List[TranscriptSegment]:
         # Create a transcription job
         job = self.client.speech_to_text_job.create_job(
             model="saaras:v3",
@@ -53,15 +54,15 @@ class SarvamProvider(TranscriptionProvider):
 
         return self._parse_json_result(json_output_path)
 
-    def _parse_json_result(self, json_path: str) -> List[Dict[str, Any]]:
+    def _parse_json_result(self, json_path: str) -> List[TranscriptSegment]:
         """
-        Parses Sarvam AI's JSON output into the standard List[Dict] schema.
+        Parses Sarvam AI's JSON output into the standard List[TranscriptSegment] schema.
         Handles multiple response shapes from saaras:v3.
         """
         with open(json_path, "r", encoding="utf-8") as file:
             data = json.load(file)
 
-        standardized_transcript = []
+        standardized_transcript: List[TranscriptSegment] = []
 
         # Primary: diarized_transcript.entries (saaras:v3 actual format)
         diarized = data.get("diarized_transcript")
@@ -75,19 +76,19 @@ class SarvamProvider(TranscriptionProvider):
 
                 if (
                     standardized_transcript
-                    and standardized_transcript[-1]["speaker"] == speaker_label
+                    and standardized_transcript[-1].speaker == speaker_label
                 ):
-                    standardized_transcript[-1]["text"] += " " + text
+                    standardized_transcript[-1].text += " " + text
                     if end_time is not None:
-                        standardized_transcript[-1]["end_time"] = end_time
+                        standardized_transcript[-1].end_time = end_time
                 else:
                     standardized_transcript.append(
-                        {
-                            "speaker": speaker_label,
-                            "text": text.strip(),
-                            "start_time": start_time,
-                            "end_time": end_time,
-                        }
+                        TranscriptSegment(
+                            speaker=speaker_label,
+                            text=text.strip(),
+                            start_time=start_time,
+                            end_time=end_time,
+                        )
                     )
             return standardized_transcript
 
@@ -99,12 +100,12 @@ class SarvamProvider(TranscriptionProvider):
 
                 if (
                     standardized_transcript
-                    and standardized_transcript[-1]["speaker"] == f"Speaker {speaker}"
+                    and standardized_transcript[-1].speaker == f"Speaker {speaker}"
                 ):
-                    standardized_transcript[-1]["text"] += " " + text
+                    standardized_transcript[-1].text += " " + text
                 else:
                     standardized_transcript.append(
-                        {"speaker": f"Speaker {speaker}", "text": text.strip()}
+                        TranscriptSegment(speaker=f"Speaker {speaker}", text=text.strip())
                     )
             return standardized_transcript
 
@@ -115,14 +116,14 @@ class SarvamProvider(TranscriptionProvider):
                 if isinstance(item, dict) and "transcript" in item:
                     text_accum += item["transcript"] + " "
             standardized_transcript.append(
-                {"speaker": "Speaker 1", "text": text_accum.strip()}
+                TranscriptSegment(speaker="Speaker 1", text=text_accum.strip())
             )
             return standardized_transcript
 
         # Last resort: use top-level transcript field
         if "transcript" in data and isinstance(data["transcript"], str):
             standardized_transcript.append(
-                {"speaker": "Speaker 0", "text": data["transcript"]}
+                TranscriptSegment(speaker="Speaker 0", text=data["transcript"])
             )
 
         return standardized_transcript

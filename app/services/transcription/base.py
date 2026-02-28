@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any
+from typing import List
+from app.models.transcription import TranscriptSegment
 
 
 class TranscriptionProvider(ABC):
@@ -9,10 +10,10 @@ class TranscriptionProvider(ABC):
     """
 
     @abstractmethod
-    def transcribe(self, audio_file_path: str) -> List[Dict[str, Any]]:
+    def transcribe(self, audio_file_path: str) -> List[TranscriptSegment]:
         """
-        Transcribes the given audio file and returns a list of dictionaries,
-        where each dictionary contains 'speaker' and 'text' keys representing
+        Transcribes the given audio file and returns a list of TranscriptSegments,
+        where each segment contains 'speaker' and 'text' representing
         a continuous utterance by a single speaker.
 
         Must support speaker diarization for 2 speakers (Therapist and Client).
@@ -21,11 +22,6 @@ class TranscriptionProvider(ABC):
             audio_file_path (str): The local path to the audio file to transcribe.
 
         Returns:
-            List[Dict[str, Any]]: Example:
-            [
-                {"speaker": "Speaker 1", "text": "Hello, how are you?"},
-                {"speaker": "Speaker 2", "text": "I'm doing well, thank you."},
-                ...
-            ]
+            List[TranscriptSegment]
         """
         pass

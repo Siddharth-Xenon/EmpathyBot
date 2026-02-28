@@ -30,11 +30,12 @@ class TranscriptionRepository:
     async def update_transcript(
         self,
         transcription_id: str,
-        transcript: List[Dict[str, Any]],
+        transcript: list,
     ) -> bool:
+        transcript_data = [t.model_dump() if hasattr(t, "model_dump") else t for t in transcript]
         result = await self.collection.update_one(
             {"_id": ObjectId(transcription_id)},
-            {"$set": {"transcript": transcript, "status": "completed"}},
+            {"$set": {"transcript": transcript_data, "status": "completed"}},
         )
         return result.modified_count > 0
 

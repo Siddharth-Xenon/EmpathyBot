@@ -1,17 +1,17 @@
-import { fetchClient } from './client';
+import { fetchClient, API_BASE_URL } from './client';
 import {
     SessionCreateRequest,
     SessionResponse,
     ListSessionsResponse,
-    TranscriptionFeatureResponse,
+    TranscriptionResponse,
     RunFeatureResponse,
     ArtifactsResponse
 } from '../types/api';
 
 export const sessionsService = {
-    /**
-     * Create a new therapy session record
-     */
+    getAudioUrl(sessionId: string): string {
+        return `${API_BASE_URL}/sessions/${sessionId}/audio`;
+    },
     async createSession(data: SessionCreateRequest): Promise<SessionResponse> {
         return fetchClient<SessionResponse>('/sessions/', {
             method: 'POST',
@@ -19,19 +19,12 @@ export const sessionsService = {
         });
     },
 
-    /**
-     * List the 50 most recent therapy sessions
-     */
     async listSessions(): Promise<ListSessionsResponse> {
         return fetchClient<ListSessionsResponse>('/sessions/', {
             method: 'GET',
         });
     },
 
-    /**
-     * Retrieve full details of a specific therapy session
-     * @param templateId Optional template ID to use for Documentation feature
-     */
     async getSessionDetails(sessionId: string, templateId?: string): Promise<SessionResponse> {
         const query = templateId ? `?template_id=${encodeURIComponent(templateId)}` : '';
         return fetchClient<SessionResponse>(`/sessions/${sessionId}${query}`, {
@@ -39,18 +32,12 @@ export const sessionsService = {
         });
     },
 
-    /**
-     * Get the completed transcription for a session
-     */
-    async getSessionTranscript(sessionId: string): Promise<TranscriptionFeatureResponse> {
-        return fetchClient<TranscriptionFeatureResponse>(`/sessions/${sessionId}/transcript`, {
+    async getSessionTranscript(sessionId: string): Promise<TranscriptionResponse> {
+        return fetchClient<TranscriptionResponse>(`/sessions/${sessionId}/transcript`, {
             method: 'GET',
         });
     },
 
-    /**
-     * Run AI analysis across a session's completed transcript
-     */
     async runFeature(sessionId: string, feature: 'analysis' | 'summary' | 'documentation', templateId?: string): Promise<RunFeatureResponse> {
         let query = `?feature=${encodeURIComponent(feature)}`;
         if (templateId) {
@@ -62,9 +49,6 @@ export const sessionsService = {
         });
     },
 
-    /**
-     * Retrieve all AI-generated artifacts for a given session
-     */
     async getArtifacts(sessionId: string, artifactType?: 'analysis' | 'summary' | 'documentation'): Promise<ArtifactsResponse> {
         const query = artifactType ? `?artifact_type=${encodeURIComponent(artifactType)}` : '';
         return fetchClient<ArtifactsResponse>(`/sessions/${sessionId}/artifacts${query}`, {

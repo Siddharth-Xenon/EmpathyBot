@@ -1,214 +1,755 @@
-import Image from "next/image";
-import Link from "next/link";
+"use client";
 
-export default function SessionDetail() {
+import { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { format, parseISO } from "date-fns";
+import {
+  sessionsService,
+  Session,
+  Transcription,
+  Artifact,
+  TranscriptSegment,
+} from "../../lib/api";
+
+type TabKey = "transcript" | "notes" | "insights";
+
+function statusBadge(status: string) {
+  const map: Record<string, { bg: string; text: string; label: string }> = {
+    created: { bg: "bg-sand-light", text: "text-sand-text", label: "Pending Upload" },
+    transcribed: { bg: "bg-sage-light", text: "text-sage-text", label: "Transcribed" },
+    completed: { bg: "bg-blue-mist", text: "text-blue-text", label: "Completed" },
+  };
+  const s = map[status] ?? { bg: "bg-stone-100", text: "text-stone-500", label: status };
   return (
-    <div className="bg-[#f8f9fa] font-sans text-text-primary antialiased min-h-screen flex flex-col selection:bg-primary-light selection:text-primary relative">
-      <header className="flex items-center justify-between whitespace-nowrap bg-white/80 backdrop-blur-sm px-8 py-3 sticky top-0 z-40 border-b border-gray-100">
-        <div className="flex items-center gap-6">
-          <Link className="flex items-center gap-2 text-slate-400 hover:text-primary transition-colors" href="/">
-            <span className="material-symbols-outlined font-light">arrow_back</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <div className="size-8 bg-primary/5 rounded-full flex items-center justify-center text-primary">
-              <span className="material-symbols-outlined text-[20px] font-light">spa</span>
-            </div>
-            <h2 className="text-slate-800 text-lg font-medium tracking-tight">EmpathySpace</h2>
+    <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wide ${s.bg} ${s.text}`}>
+      {s.label}
+    </span>
+  );
+}
+
+function formatDate(d?: string) {
+  if (!d) return "No Date";
+  try { return format(parseISO(d), "MMM dd, yyyy"); } catch { return d; }
+}
+function formatTime(d?: string) {
+  if (!d) return "TBD";
+  try { return format(parseISO(d), "hh:mm a"); } catch { return d; }
+}
+function formatRelative(d?: string) {
+  if (!d) return "";
+  try {
+    const diff = Date.now() - new Date(d).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return "Just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  } catch { return ""; }
+}
+
+function SessionDetailInner() {
+  const searchParams = useSearchParams();
+  const sessionId = searchParams.get("id");
+
+  const [session, setSession] = useState<Session | null>(null);
+  const [transcription, setTranscription] = useState<Transcription | null>(null);
+  const [artifacts, setArtifacts] = useState<Artifact[]>([]);
+  const [activeTab, setActiveTab] = useState<TabKey>("transcript");
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [runningFeature, setRunningFeature] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [isEditingTime, setIsEditingTime] = useState(false);
+  const [editMin, setEditMin] = useState("");
+  const [editSec, setEditSec] = useState("");
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const minRef = useRef<HTMLInputElement | null>(null);
+  const secRef = useRef<HTMLInputElement | null>(null);
+
+  function fmtTime(s: number) {
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return `${m}:${String(sec).padStart(2, "0")}`;
+  }
+
+  const seekTo = useCallback((t: number) => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.currentTime = Math.max(0, Math.min(t, el.duration || Infinity));
+    setCurrentTime(el.currentTime);
+  }, []);
+
+  function startEditing() {
+    const m = Math.floor(currentTime / 60);
+    const s = Math.floor(currentTime % 60);
+    setEditMin(String(m));
+    setEditSec(String(s).padStart(2, "0"));
+    setIsEditingTime(true);
+    setTimeout(() => minRef.current?.select(), 0);
+  }
+
+  function commitEdit() {
+    const m = parseInt(editMin, 10) || 0;
+    const s = parseInt(editSec, 10) || 0;
+    seekTo(m * 60 + s);
+    setIsEditingTime(false);
+    const el = audioRef.current;
+    if (el && el.paused) {
+      el.play();
+      setIsPlaying(true);
+    }
+  }
+
+  function cancelEdit() {
+    setIsEditingTime(false);
+  }
+
+  function handleMinKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") { commitEdit(); return; }
+    if (e.key === "Escape") { cancelEdit(); return; }
+    if (e.key === "ArrowRight" || e.key === ":") {
+      e.preventDefault();
+      secRef.current?.select();
+    }
+  }
+
+  function handleSecKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") { commitEdit(); return; }
+    if (e.key === "Escape") { cancelEdit(); return; }
+    if (e.key === "Backspace" && editSec === "") {
+      e.preventDefault();
+      minRef.current?.select();
+      return;
+    }
+    if (e.key === "ArrowLeft" && e.currentTarget.selectionStart === 0) {
+      e.preventDefault();
+      minRef.current?.select();
+    }
+  }
+
+  function handleMinChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const v = e.target.value.replace(/\D/g, "");
+    setEditMin(v);
+    if (v.length >= 2) secRef.current?.select();
+  }
+
+  function handleSecChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const v = e.target.value.replace(/\D/g, "").slice(0, 2);
+    setEditSec(v);
+  }
+
+  function togglePlay() {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) {
+      el.play();
+      setIsPlaying(true);
+    } else {
+      el.pause();
+      setIsPlaying(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!sessionId) {
+      setError("No session ID provided.");
+      setIsLoading(false);
+      return;
+    }
+
+    async function load() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const [detailRes, transcriptRes, artifactsRes] = await Promise.allSettled([
+          sessionsService.getSessionDetails(sessionId!),
+          sessionsService.getSessionTranscript(sessionId!),
+          sessionsService.getArtifacts(sessionId!),
+        ]);
+
+        if (detailRes.status === "fulfilled") {
+          setSession(detailRes.value.session);
+        } else {
+          setError("Failed to load session details.");
+          return;
+        }
+
+        if (transcriptRes.status === "fulfilled") {
+          setTranscription(transcriptRes.value.transcription);
+        }
+
+        if (artifactsRes.status === "fulfilled") {
+          setArtifacts(artifactsRes.value.artifacts || []);
+        }
+      } catch (e: any) {
+        setError(e.message || "Something went wrong.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    load();
+  }, [sessionId]);
+
+  const hasTranscript = transcription && transcription.transcript && transcription.transcript.length > 0;
+  const documentationArtifact = artifacts.find(a => a.artifact_type === "documentation");
+  const analysisArtifact = artifacts.find(a => a.artifact_type === "analysis");
+  const summaryArtifact = artifacts.find(a => a.artifact_type === "summary");
+  const hasAudio = !!(session?.audio_file_path);
+
+  const featureToTab: Record<string, TabKey> = {
+    summary: "notes",
+    documentation: "notes",
+    analysis: "insights",
+  };
+
+  async function handleFeatureClick(feature: 'analysis' | 'summary' | 'documentation') {
+    if (!sessionId || !hasTranscript || runningFeature) return;
+
+    const existing = artifacts.find(a => a.artifact_type === feature);
+    if (existing) {
+      setActiveTab(featureToTab[feature] || "notes");
+      return;
+    }
+
+    setRunningFeature(feature);
+    try {
+      await sessionsService.runFeature(sessionId, feature);
+      const refreshed = await sessionsService.getArtifacts(sessionId);
+      setArtifacts(refreshed.artifacts || []);
+      setActiveTab(featureToTab[feature] || "notes");
+    } catch (e: any) {
+      console.error(`Failed to run ${feature}:`, e);
+    } finally {
+      setRunningFeature(null);
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="bg-warm-white font-sans min-h-screen flex flex-col">
+        <Header />
+        <main className="flex-1 flex items-center justify-center">
+          <div className="text-center space-y-4">
+            <div className="size-10 border-2 border-stone-200 border-t-stone-500 rounded-full animate-spin mx-auto"></div>
+            <p className="text-stone-400 font-light text-sm">Loading session…</p>
           </div>
-        </div>
-        <nav className="hidden md:flex items-center gap-10">
-          <Link className="text-slate-500 hover:text-primary text-sm font-medium transition-colors" href="/">Dashboard</Link>
-          <Link className="text-primary text-sm font-medium" href="#">Patients</Link>
-          <Link className="text-slate-500 hover:text-primary text-sm font-medium transition-colors" href="#">Schedule</Link>
-          <Link className="text-slate-500 hover:text-primary text-sm font-medium transition-colors" href="#">Settings</Link>
-        </nav>
-        <div className="flex items-center gap-5">
-          <button className="relative p-1 text-slate-400 hover:text-primary transition-colors">
-            <span className="material-symbols-outlined font-light">notifications</span>
-            <span className="absolute top-1.5 right-1.5 size-1.5 bg-red-500 rounded-full ring-2 ring-white"></span>
-          </button>
-          <div className="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 ring-1 ring-slate-100 cursor-pointer" style={{ backgroundImage: 'url("https://lh3.googleusercontent.com/aida-public/AB6AXuBZR8otGTn3IRsvQEDVQz_tDy1jlfOoGyY7vFUgeI8q2g5wUyiqzocMcDJcSWeeS1hmvAECqWXN9g8FtBnfeaVJYECm5b37aqbYhnuBmpf9E0z1rWZ3ujEMaQAY1k1dJLtGm-iwonWZPsiFXTzc_hHgYqe3YND6nY7_Y0iKdvUaxUzzTUyJvNMCtMynWh9zleY8UrZ4ZKjLoZKpd_d43Zm4lUHbRnoo2gy0mbGfuVPJ8ZvXVP9o8n8zxThipioK9Uk3PoATVWYbKQ")' }}></div>
-        </div>
-      </header>
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-8 py-10 z-0">
+        </main>
+      </div>
+    );
+  }
+
+  if (error || !session) {
+    return (
+      <div className="bg-warm-white font-sans min-h-screen flex flex-col">
+        <Header />
+        <main className="flex-1 flex items-center justify-center">
+          <div className="text-center space-y-4 max-w-md">
+            <span className="material-symbols-outlined text-stone-300 text-5xl">error_outline</span>
+            <h2 className="text-xl font-medium text-stone-700">Session Not Found</h2>
+            <p className="text-stone-400 font-light text-sm">{error || "Could not load the session."}</p>
+            <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors mt-4">
+              <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+              Back to Dashboard
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-warm-white font-sans text-stone-700 antialiased min-h-screen flex flex-col">
+      <Header />
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-8 py-10">
+        {/* Breadcrumb + Session Header */}
         <div className="mb-10 space-y-6">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-medium text-slate-400">
-            <Link className="hover:text-primary transition-colors" href="#">Patients</Link>
-            <span className="text-slate-200">/</span>
-            <span className="text-slate-900">Aarav Patel</span>
-            <span className="text-slate-200">/</span>
-            <span className="text-primary">Session #4</span>
+          <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-medium text-stone-400">
+            <Link className="hover:text-stone-600 transition-colors" href="/">Dashboard</Link>
+            <span className="text-stone-300">/</span>
+            <span className="text-stone-600">{session.client_name}</span>
           </div>
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-8">
             <div>
               <div className="flex items-center gap-4 mb-3">
-                <h1 className="text-3xl font-serif text-slate-900">Aarav Patel</h1>
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-100">
-                  Pending Upload
-                </span>
+                <h1 className="text-3xl font-light text-stone-800 tracking-tight">{session.client_name}</h1>
+                {statusBadge(session.status)}
+                {hasAudio && (
+                  <>
+                    <audio
+                      ref={audioRef}
+                      src={sessionsService.getAudioUrl(sessionId!)}
+                      onEnded={() => setIsPlaying(false)}
+                      onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                      onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                      preload="metadata"
+                    />
+                    <span className="w-px h-5 bg-stone-200"></span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={togglePlay}
+                        className="text-stone-400 hover:text-sage-text transition-colors"
+                        title={isPlaying ? "Pause" : "Play"}
+                      >
+                        <span className="material-symbols-outlined text-[18px]">
+                          {isPlaying ? "pause" : "play_arrow"}
+                        </span>
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={duration || 1}
+                        step={0.1}
+                        value={currentTime}
+                        onChange={(e) => seekTo(Number(e.target.value))}
+                        className="w-28 h-1 appearance-none bg-stone-200 rounded-full cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-stone-400 hover:[&::-webkit-slider-thumb]:bg-sage-text [&::-moz-range-thumb]:w-2.5 [&::-moz-range-thumb]:h-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-stone-400 [&::-moz-range-thumb]:border-0"
+                      />
+                      {isEditingTime ? (
+                        <span
+                          className="text-[11px] font-light tabular-nums inline-flex items-baseline"
+                          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commitEdit(); }}
+                        >
+                          <input
+                            ref={minRef}
+                            type="text"
+                            inputMode="numeric"
+                            value={editMin}
+                            onChange={handleMinChange}
+                            onKeyDown={handleMinKey}
+                            className="w-[1.2em] text-[11px] font-light text-stone-400 bg-transparent outline-none text-right p-0 border-0 tabular-nums"
+                          />
+                          <span className="text-stone-400">:</span>
+                          <input
+                            ref={secRef}
+                            type="text"
+                            inputMode="numeric"
+                            value={editSec}
+                            onChange={handleSecChange}
+                            onKeyDown={handleSecKey}
+                            className="w-[1.4em] text-[11px] font-light text-stone-400 bg-transparent outline-none text-left p-0 border-0 tabular-nums"
+                          />
+                          <span className="text-stone-300"> / {fmtTime(duration)}</span>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={startEditing}
+                          className="text-[11px] font-light text-stone-400 hover:text-stone-600 transition-colors tabular-nums cursor-text"
+                          title="Click to jump to a specific time"
+                        >
+                          {fmtTime(currentTime)}
+                          <span className="text-stone-300"> / {fmtTime(duration)}</span>
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
-              <div className="flex items-center gap-6 text-slate-500 text-sm font-medium">
+              <div className="flex items-center gap-6 text-stone-500 text-sm font-light">
                 <span className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px] text-slate-400">calendar_today</span>
-                  Oct 24, 2023
+                  <span className="material-symbols-outlined text-[18px] text-stone-300">calendar_today</span>
+                  {formatDate(session.session_date)}
                 </span>
-                <span className="w-px h-4 bg-slate-200"></span>
+                <span className="w-px h-4 bg-stone-200"></span>
                 <span className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px] text-slate-400">schedule</span>
-                  10:00 AM - 11:00 AM
-                </span>
-                <span className="w-px h-4 bg-slate-200"></span>
-                <span className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px] text-slate-400">videocam</span>
-                  Telehealth
+                  <span className="material-symbols-outlined text-[18px] text-stone-300">schedule</span>
+                  {formatTime(session.session_date)}
                 </span>
               </div>
             </div>
-            <div className="bg-white border border-slate-100 rounded-lg p-5 max-w-lg w-full lg:w-auto shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Initial Notes</p>
-                <span className="text-[10px] text-slate-300">Updated 15m ago</span>
+            {session.notes && (
+              <div className="bg-white border border-stone-100 rounded-xl p-5 max-w-lg w-full lg:w-auto shadow-subtle">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">Session Notes</p>
+                  <span className="text-[10px] text-stone-300">{formatRelative(session.updated_at)}</span>
+                </div>
+                <p className="text-stone-600 text-sm leading-relaxed font-light italic">
+                  &quot;{session.notes}&quot;
+                </p>
               </div>
-              <p className="text-slate-600 text-sm leading-relaxed font-serif italic">
-                &quot;Patient reported increased anxiety regarding work deadlines. Focus on CBT techniques today.&quot;
-              </p>
-            </div>
+            )}
           </div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 h-full min-h-[600px]">
-          <div className="lg:col-span-4 flex flex-col gap-6">
-            <div className="bg-white rounded-xl shadow-card overflow-hidden">
-              <div className="px-6 py-4 border-b border-black/5 bg-white flex justify-between items-center">
-                <h3 className="font-medium text-slate-900 text-sm flex items-center gap-2">
-                  <span className="material-symbols-outlined text-primary text-[20px]">mic</span>
-                  Audio Source
-                </h3>
-              </div>
-              <div className="p-6 bg-background-subtle">
-                <div className="border border-dashed border-slate-300 rounded-lg bg-white p-8 flex flex-col items-center justify-center text-center transition-all hover:border-primary/50 hover:bg-primary/5 cursor-pointer group">
-                  <div className="size-10 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform group-hover:border-primary/20 group-hover:bg-white">
-                    <span className="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors text-xl">cloud_upload</span>
-                  </div>
-                  <p className="text-slate-900 font-medium text-sm mb-1">Upload recording</p>
-                  <p className="text-xs text-slate-400 mb-5 font-light">MP3, WAV, M4A up to 100MB</p>
-                  <button className="px-4 py-1.5 bg-white border border-slate-200 rounded text-xs font-medium text-slate-600 shadow-sm hover:text-primary hover:border-primary/30 transition-colors">
-                    Select File
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div className="bg-white rounded-xl shadow-card flex-1 flex flex-col">
-              <div className="px-6 py-4 border-b border-black/5 bg-white">
-                <h3 className="font-medium text-slate-900 text-sm flex items-center gap-2">
-                  <span className="material-symbols-outlined text-slate-400 text-[20px]">psychology</span>
+
+        {/* Main Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left Sidebar */}
+          <div className="lg:col-span-4 flex flex-col gap-6 lg:sticky lg:top-28">
+
+            {/* Processing & Analysis */}
+            <div className="bg-white rounded-2xl shadow-subtle flex-1 flex flex-col">
+              <div className="px-6 py-4 border-b border-stone-50">
+                <h3 className="font-medium text-stone-800 text-sm flex items-center gap-2">
+                  <span className="material-symbols-outlined text-stone-400 text-[20px]">psychology</span>
                   Processing &amp; Analysis
                 </h3>
               </div>
               <div className="p-2 flex-1">
                 <div className="flex flex-col gap-0.5">
-                  <div className="group px-4 py-3 rounded-lg flex items-start gap-3 opacity-60 hover:bg-slate-50 transition-colors cursor-not-allowed">
-                    <span className="material-symbols-outlined text-slate-300 text-[20px] mt-0.5">summarize</span>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-medium text-slate-700">Clinical Summary</h4>
-                        <span className="material-symbols-outlined text-slate-200 text-[16px]">lock</span>
-                      </div>
-                      <p className="text-xs text-slate-400 font-light mt-0.5">Key highlights from transcript</p>
-                    </div>
-                  </div>
-                  <div className="group px-4 py-3 rounded-lg flex items-start gap-3 opacity-60 hover:bg-slate-50 transition-colors cursor-not-allowed">
-                    <span className="material-symbols-outlined text-slate-300 text-[20px] mt-0.5">analytics</span>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-medium text-slate-700">Sentiment Analysis</h4>
-                        <span className="material-symbols-outlined text-slate-200 text-[16px]">lock</span>
-                      </div>
-                      <p className="text-xs text-slate-400 font-light mt-0.5">Emotional patterns &amp; themes</p>
-                    </div>
-                  </div>
-                  <div className="mt-2 pt-2 border-t border-dashed border-slate-100 px-4 py-3 opacity-60 cursor-not-allowed">
-                    <div className="flex items-start gap-3 mb-3">
-                      <span className="material-symbols-outlined text-slate-300 text-[20px] mt-0.5">description</span>
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-sm font-medium text-slate-700">Documentation</h4>
-                          <span className="material-symbols-outlined text-slate-200 text-[16px]">lock</span>
-                        </div>
-                        <p className="text-xs text-slate-400 font-light mt-0.5">Generate SOAP/DAP notes</p>
-                      </div>
-                    </div>
-                    <div className="pl-8">
-                      <div className="relative">
-                        <select className="w-full text-xs rounded border border-slate-200 bg-slate-50 text-slate-400 py-2 pl-3 pr-8 appearance-none cursor-not-allowed font-medium" disabled>
-                          <option>Standard SOAP Template</option>
-                        </select>
-                        <span className="material-symbols-outlined absolute right-2 top-2 text-slate-400 text-sm pointer-events-none">expand_more</span>
-                      </div>
-                    </div>
+                  <FeatureRow
+                    icon="summarize"
+                    title="Clinical Summary"
+                    description="Key highlights from transcript"
+                    unlocked={!!hasTranscript}
+                    done={!!summaryArtifact}
+                    loading={runningFeature === "summary"}
+                    onClick={() => handleFeatureClick("summary")}
+                  />
+                  <FeatureRow
+                    icon="analytics"
+                    title="Sentiment Analysis"
+                    description="Emotional patterns & themes"
+                    unlocked={!!hasTranscript}
+                    done={!!analysisArtifact}
+                    loading={runningFeature === "analysis"}
+                    onClick={() => handleFeatureClick("analysis")}
+                  />
+                  <div className="mt-2 pt-2 border-t border-dashed border-stone-100">
+                    <FeatureRow
+                      icon="description"
+                      title="Documentation"
+                      description="Generate SOAP/DAP notes"
+                      unlocked={!!hasTranscript}
+                      done={!!documentationArtifact}
+                      loading={runningFeature === "documentation"}
+                      onClick={() => handleFeatureClick("documentation")}
+                    />
                   </div>
                 </div>
               </div>
-              <div className="px-6 py-4 bg-background-subtle rounded-b-xl border-t border-black/5 text-center">
-                <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
+              <div className="px-6 py-4 bg-stone-50/50 rounded-b-2xl border-t border-stone-50 text-center">
+                <p className="text-[11px] text-stone-400 flex items-center justify-center gap-1.5">
                   <span className="material-symbols-outlined text-[14px]">info</span>
-                  Upload audio to enable AI processing
+                  {hasTranscript ? "AI processing available" : "Upload audio to enable AI processing"}
                 </p>
               </div>
             </div>
           </div>
-          <div className="lg:col-span-8 flex flex-col h-full">
-            <div className="bg-background-paper rounded-xl shadow-card h-full flex flex-col overflow-hidden border border-slate-200/60 relative">
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-primary/20 to-transparent opacity-50"></div>
-              <div className="px-8 pt-6 pb-0 border-b border-black/5 flex items-center justify-between bg-white">
+
+          {/* Right Content Area - Tabs */}
+          <div className="lg:col-span-8 flex flex-col h-[calc(100vh-220px)] min-h-[500px]">
+            <div className="bg-white rounded-2xl shadow-subtle flex-1 flex flex-col overflow-hidden border border-stone-100/60">
+              {/* Tab Header */}
+              <div className="px-8 pt-6 pb-0 border-b border-stone-50 flex items-center justify-between bg-white">
                 <div className="flex gap-6">
-                  <button className="pb-3 text-xs font-semibold tracking-wide text-slate-300 uppercase hover:text-slate-400 transition-colors cursor-not-allowed border-b-2 border-transparent" disabled>
+                  <TabButton active={activeTab === "transcript"} disabled={!hasTranscript} onClick={() => setActiveTab("transcript")}>
                     Transcript
-                  </button>
-                  <button className="pb-3 text-xs font-semibold tracking-wide text-primary uppercase border-b-2 border-primary">
-                    Clinical Notes
-                  </button>
-                  <button className="pb-3 text-xs font-semibold tracking-wide text-slate-300 uppercase hover:text-slate-400 transition-colors cursor-not-allowed border-b-2 border-transparent" disabled>
+                  </TabButton>
+                  <TabButton active={activeTab === "notes"} disabled={!documentationArtifact} onClick={() => setActiveTab("notes")}>
+                    Documentation
+                  </TabButton>
+                  <TabButton active={activeTab === "insights"} disabled={!analysisArtifact} onClick={() => setActiveTab("insights")}>
                     Insights
-                  </button>
+                  </TabButton>
                 </div>
                 <div className="pb-2 flex gap-1">
-                  <button className="p-2 text-slate-300 hover:text-slate-500 transition-colors cursor-not-allowed" disabled>
+                  <button className="p-2 text-stone-300 hover:text-stone-500 transition-colors" title="Print">
                     <span className="material-symbols-outlined text-[20px]">print</span>
                   </button>
-                  <button className="p-2 text-slate-300 hover:text-slate-500 transition-colors cursor-not-allowed" disabled>
+                  <button className="p-2 text-stone-300 hover:text-stone-500 transition-colors" title="Export">
                     <span className="material-symbols-outlined text-[20px]">ios_share</span>
                   </button>
                 </div>
               </div>
-              <div className="flex-1 flex flex-col items-center justify-center p-12 text-center bg-background-paper relative">
-                <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-                <div className="w-full max-w-md mx-auto relative z-10">
-                  <div className="flex justify-center mb-8">
-                    <div className="relative">
-                      <div className="size-16 bg-white border border-slate-100 rounded-xl shadow-sm flex items-center justify-center transform rotate-3 z-10 relative">
-                        <span className="material-symbols-outlined text-slate-300 text-3xl font-light">description</span>
-                      </div>
-                      <div className="size-16 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-center absolute top-0 left-0 transform -rotate-6 -z-0">
-                      </div>
-                      <div className="absolute -right-3 -top-3 bg-primary/10 text-primary rounded-full p-1.5 border border-white shadow-sm z-20">
-                        <span className="material-symbols-outlined text-[18px]">auto_awesome</span>
-                      </div>
-                    </div>
-                  </div>
-                  <h3 className="text-xl font-serif text-slate-800 mb-3">Waiting for Session Data</h3>
-                  <p className="text-slate-500 font-light leading-relaxed mb-8 text-sm">
-                    Once the session recording is uploaded, the AI will automatically transcribe and structure your clinical documentation here.
-                  </p>
-                  <div className="inline-flex items-center gap-2 px-4 py-2 bg-slate-50 rounded-full text-[11px] text-slate-400 font-medium border border-slate-100">
-                    <span className="material-symbols-outlined text-[14px]">lock</span>
-                    <span>End-to-End Encrypted Workspace</span>
-                  </div>
-                </div>
+
+              {/* Tab Content */}
+              <div className="flex-1 overflow-y-auto">
+                {activeTab === "transcript" && (
+                  hasTranscript ? (
+                    <TranscriptView segments={transcription!.transcript} currentTime={currentTime} isPlaying={isPlaying} onSeekAndPlay={(t) => { seekTo(t); const el = audioRef.current; if (el && el.paused) { el.play(); setIsPlaying(true); } }} />
+                  ) : (
+                    <EmptyState
+                      icon="record_voice_over"
+                      title="No Transcript Yet"
+                      description="Upload a session recording to generate a diarized transcript automatically."
+                    />
+                  )
+                )}
+
+                {activeTab === "notes" && (
+                  documentationArtifact ? (
+                    <DocumentationView artifact={documentationArtifact} />
+                  ) : (
+                    <EmptyState
+                      icon="description"
+                      title="No Documentation"
+                      description="Run the Documentation feature to generate SOAP/DAP notes from the transcript."
+                    />
+                  )
+                )}
+
+                {activeTab === "insights" && (
+                  analysisArtifact ? (
+                    <ArtifactView artifact={analysisArtifact} />
+                  ) : (
+                    <EmptyState
+                      icon="analytics"
+                      title="No Insights Yet"
+                      description="Run Sentiment Analysis to generate emotional patterns and themes from the transcript."
+                    />
+                  )
+                )}
               </div>
             </div>
           </div>
         </div>
       </main>
     </div>
+  );
+}
+
+/* ────────────────────── Sub-components ────────────────────── */
+
+function Header() {
+  return (
+    <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-10 py-6 sticky top-0 z-50 border-b border-stone-100/50">
+      <div className="flex items-center gap-12">
+        <div className="flex items-center gap-6">
+          <Link className="flex items-center gap-2 text-stone-400 hover:text-stone-600 transition-colors" href="/">
+            <span className="material-symbols-outlined font-light">arrow_back</span>
+          </Link>
+          <div className="flex items-center gap-3">
+            <div className="size-9 bg-stone-100 rounded-xl flex items-center justify-center text-stone-600">
+              <span className="material-symbols-outlined text-[20px] font-light">spa</span>
+            </div>
+            <h2 className="text-stone-700 text-lg font-medium tracking-tight">EmpathySpace</h2>
+          </div>
+        </div>
+        <nav className="hidden md:flex items-center gap-8">
+          <Link className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="/">Dashboard</Link>
+          <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Patients</a>
+          <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Schedule</a>
+          <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Settings</a>
+        </nav>
+      </div>
+      <div className="flex items-center gap-6">
+        <button className="relative p-2 text-stone-400 hover:text-stone-600 transition-colors rounded-full hover:bg-stone-50">
+          <span className="material-symbols-outlined font-light text-[22px]">notifications</span>
+          <span className="absolute top-2.5 right-2.5 size-1.5 bg-stone-400 rounded-full ring-2 ring-white"></span>
+        </button>
+        <div className="bg-stone-200 rounded-full size-9 flex items-center justify-center text-stone-500 text-sm font-medium cursor-pointer">
+          <span className="material-symbols-outlined text-[20px]">person</span>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function TabButton({ active, disabled, onClick, children }: { active: boolean; disabled: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={disabled ? undefined : onClick}
+      disabled={disabled}
+      className={`pb-3 text-xs font-semibold tracking-wide uppercase border-b-2 transition-colors ${active
+        ? "text-stone-800 border-stone-800"
+        : disabled
+          ? "text-stone-300 border-transparent cursor-not-allowed"
+          : "text-stone-400 border-transparent hover:text-stone-600"
+        }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function FeatureRow({ icon, title, description, unlocked, done, loading, onClick }: { icon: string; title: string; description: string; unlocked: boolean; done: boolean; loading?: boolean; onClick?: () => void }) {
+  return (
+    <div
+      onClick={unlocked && !loading ? onClick : undefined}
+      className={`group px-4 py-3 rounded-xl flex items-start gap-3 transition-colors ${loading ? "bg-stone-50/80 cursor-wait" : unlocked ? "hover:bg-stone-50 cursor-pointer" : "opacity-50 cursor-not-allowed"
+        }`}
+    >
+      {loading ? (
+        <div className="size-5 border-2 border-stone-200 border-t-sage-text rounded-full animate-spin mt-0.5 flex-shrink-0"></div>
+      ) : (
+        <span className={`material-symbols-outlined text-[20px] mt-0.5 ${done ? "text-sage-text" : "text-stone-300"}`}>
+          {done ? "check_circle" : icon}
+        </span>
+      )}
+      <div className="flex-1">
+        <div className="flex items-center justify-between">
+          <h4 className="text-sm font-medium text-stone-700">{title}</h4>
+          {!unlocked && !loading && <span className="material-symbols-outlined text-stone-200 text-[16px]">lock</span>}
+          {loading && <span className="text-[10px] text-sand-text font-semibold uppercase tracking-wide animate-pulse">Generating…</span>}
+          {done && !loading && <span className="text-[10px] text-sage-text font-semibold uppercase tracking-wide">Done</span>}
+        </div>
+        <p className="text-xs text-stone-400 font-light mt-0.5">{loading ? "AI is processing the transcript…" : description}</p>
+      </div>
+    </div>
+  );
+}
+
+function TranscriptView({ segments, currentTime, isPlaying, onSeekAndPlay }: { segments: TranscriptSegment[]; currentTime: number; isPlaying: boolean; onSeekAndPlay: (t: number) => void }) {
+  const speakerColors: Record<string, { bg: string; activeBg: string; text: string; border: string; activeBorder: string; accent: string }> = {
+    "Speaker 0": { bg: "bg-sage-light/30", activeBg: "bg-sage-light/80", text: "text-sage-text", border: "border-sage-text/10", activeBorder: "border-sage-text/40", accent: "border-l-sage-text" },
+    "Speaker 1": { bg: "bg-blue-mist/30", activeBg: "bg-blue-mist/80", text: "text-blue-text", border: "border-blue-text/10", activeBorder: "border-blue-text/40", accent: "border-l-blue-text" },
+  };
+
+  const activeIndex = segments.findIndex((seg, i) => {
+    if (seg.start_time === undefined) return false;
+    const next = segments[i + 1];
+    const end = seg.end_time ?? next?.start_time ?? Infinity;
+    return currentTime >= seg.start_time && currentTime < end;
+  });
+
+  const activeRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isPlaying && activeRef.current) {
+      activeRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [activeIndex, isPlaying]);
+
+  return (
+    <div className="p-6 space-y-3">
+      {segments.map((seg, i) => {
+        const color = speakerColors[seg.speaker] ?? { bg: "bg-stone-50/50", activeBg: "bg-stone-100", text: "text-stone-600", border: "border-stone-200/50", activeBorder: "border-stone-300", accent: "border-l-stone-500" };
+        const isActive = i === activeIndex;
+        return (
+          <div
+            key={i}
+            ref={isActive ? activeRef : undefined}
+            onClick={() => seg.start_time !== undefined && onSeekAndPlay(seg.start_time)}
+            className={`rounded-xl p-4 border cursor-pointer transition-all duration-300 ${isActive
+              ? `${color.activeBg} ${color.activeBorder} ${color.accent} border-l-[4px] shadow-sm scale-[1.01] ring-1 ring-black/5`
+              : `${color.bg} ${color.border} hover:bg-stone-50 hover:border-stone-200 border-l px-4`
+              }`}
+          >
+            <div className="flex items-center gap-2 mb-1.5">
+              <span className={`text-[11px] font-semibold uppercase tracking-wide ${color.text}`}>
+                {seg.speaker === "Speaker 0" ? "Therapist" : "Client"}
+              </span>
+              {seg.start_time !== undefined && (
+                <span className={`text-[10px] font-light transition-colors ${isActive ? "text-stone-500" : "text-stone-300"}`}>
+                  {Math.floor(seg.start_time / 60)}:{String(Math.floor(seg.start_time % 60)).padStart(2, "0")}
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-stone-700 leading-relaxed font-light">{seg.text}</p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function DocumentationView({ artifact }: { artifact: Artifact }) {
+  const content = artifact.content;
+  const sections = content.content;
+  const docFormat = content.document_format || "Document";
+
+  return (
+    <div className="p-8 space-y-8">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="material-symbols-outlined text-sage-text text-[22px]">description</span>
+          <h3 className="text-lg font-medium text-stone-800">{docFormat} Notes</h3>
+        </div>
+        <span className="text-[10px] text-stone-300 font-light">
+          Generated {formatRelative(artifact.created_at)}
+        </span>
+      </div>
+
+      {content.risk_flags && content.risk_flags.risk_detected && (
+        <div className="bg-red-50 border border-red-100 rounded-xl p-4 flex items-start gap-3">
+          <span className="material-symbols-outlined text-red-500 text-[20px] mt-0.5">warning</span>
+          <div>
+            <p className="text-sm font-medium text-red-800">Risk Flags Detected</p>
+            <p className="text-xs text-red-600 font-light mt-1">{content.risk_flags.explanation}</p>
+          </div>
+        </div>
+      )}
+
+      {sections && sections.length > 0 ? (
+        <div className="space-y-6">
+          {sections.map((section, i) => (
+            <div key={i} className="bg-stone-50/50 rounded-xl p-6 border border-stone-100/50">
+              <h4 className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3">{section.section_name}</h4>
+              <div className="text-sm text-stone-700 leading-relaxed font-light space-y-2">
+                {!section.content_blocks ? (
+                  <p className="text-stone-400 italic">No content generated for this section.</p>
+                ) : typeof section.content_blocks === "string" ? (
+                  <p className="whitespace-pre-wrap">{section.content_blocks}</p>
+                ) : Array.isArray(section.content_blocks) ? (
+                  section.content_blocks.map((block, j) => (
+                    <p key={j} className="whitespace-pre-wrap">{typeof block === "string" ? block : block.text}</p>
+                  ))
+                ) : (
+                  <p className="text-stone-400 italic">Unable to display content.</p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-stone-400 font-light">No documentation content found.</p>
+      )}
+
+      {content.metadata && (
+        <div className="flex items-center gap-3 text-[10px] text-stone-300 pt-4 border-t border-stone-100">
+          <span className="material-symbols-outlined text-[14px]">smart_toy</span>
+          Generated by {content.metadata.model_used}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ArtifactView({ artifact }: { artifact: Artifact }) {
+  const content = artifact.content;
+
+  return (
+    <div className="p-8 space-y-6">
+      <div className="flex items-center gap-3">
+        <span className="material-symbols-outlined text-blue-text text-[22px]">analytics</span>
+        <h3 className="text-lg font-medium text-stone-800 capitalize">{artifact.artifact_type}</h3>
+      </div>
+      <div className="bg-stone-50/50 rounded-xl p-6 border border-stone-100/50">
+        <pre className="text-sm text-stone-700 leading-relaxed font-light whitespace-pre-wrap font-sans">
+          {typeof content === "object" ? JSON.stringify(content, null, 2) : String(content)}
+        </pre>
+      </div>
+      <div className="flex items-center gap-3 text-[10px] text-stone-300 pt-4 border-t border-stone-100">
+        <span className="material-symbols-outlined text-[14px]">smart_toy</span>
+        Generated {formatRelative(artifact.created_at)} &middot; Status: {artifact.status}
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ icon, title, description }: { icon: string; title: string; description: string }) {
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center p-12 text-center min-h-[400px] relative">
+      <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+      <div className="w-full max-w-md mx-auto relative z-10">
+        <div className="flex justify-center mb-8">
+          <div className="relative">
+            <div className="size-16 bg-white border border-stone-100 rounded-xl shadow-sm flex items-center justify-center transform rotate-3 z-10 relative">
+              <span className="material-symbols-outlined text-stone-300 text-3xl font-light">{icon}</span>
+            </div>
+            <div className="size-16 bg-stone-50 border border-stone-100 rounded-xl flex items-center justify-center absolute top-0 left-0 transform -rotate-6 -z-0"></div>
+          </div>
+        </div>
+        <h3 className="text-xl font-medium text-stone-700 mb-3">{title}</h3>
+        <p className="text-stone-400 font-light leading-relaxed text-sm">{description}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────── Page Export ────────────────────── */
+
+export default function SessionDetail() {
+  return (
+    <Suspense fallback={
+      <div className="bg-warm-white font-sans min-h-screen flex items-center justify-center">
+        <div className="size-10 border-2 border-stone-200 border-t-stone-500 rounded-full animate-spin"></div>
+      </div>
+    }>
+      <SessionDetailInner />
+    </Suspense>
   );
 }
