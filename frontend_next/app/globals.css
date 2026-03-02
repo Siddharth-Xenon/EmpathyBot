@@ -36,9 +36,9 @@
   --shadow-subtle: 0 4px 20px -2px rgba(0, 0, 0, 0.02);
   --shadow-floating: 0 10px 40px -10px rgba(0, 0, 0, 0.03);
   --shadow-soft: 0 2px 12px -2px rgba(0, 0, 0, 0.02);
-  --shadow-card: 0 0 0 1px rgba(0,0,0,0.03), 0 2px 8px rgba(0,0,0,0.04);
+  --shadow-card: 0 0 0 1px rgba(0, 0, 0, 0.03), 0 2px 8px rgba(0, 0, 0, 0.04);
   --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-  --shadow-float: 0 10px 40px -10px rgba(0,0,0,0.08);
+  --shadow-float: 0 10px 40px -10px rgba(0, 0, 0, 0.08);
 
   --radius-xl: 1rem;
   --radius-2xl: 1.25rem;
@@ -56,4 +56,41 @@ body {
 .glass-backdrop {
   background-color: rgba(255, 255, 255, 0.4);
   backdrop-filter: blur(12px);
+}
+
+/* ── Print Styles ── */
+@media print {
+
+  header,
+  nav,
+  [class*="lg\:col-span-4"],
+  [class*="pb-2 flex gap-1"],
+  [class*="border-b"][class*="flex items-center justify-between"] {
+    display: none !important;
+  }
+
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  main {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  [class*="lg\:col-span-8"] {
+    grid-column: 1 / -1 !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  [class*="rounded-2xl"][class*="shadow-subtle"] {
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  [class*="overflow-y-auto"] {
+    overflow: visible !important;
+  }
 }

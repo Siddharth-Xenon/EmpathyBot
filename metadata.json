@@ -1,5 +1,5 @@
 {
   "name": "EmpathySpace",
-  "description": "A serene dashboard for therapists to manage sessions.",
+  "description": "A serene AI dashboard for therapists to manage sessions using LLMs. Leveraging LLMs capabilities to improve productivity and reduce workload.",
   "requestFramePermissions": []
 }

@@ -61,6 +61,7 @@ function SessionDetailInner() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [runningFeature, setRunningFeature] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -230,6 +231,32 @@ function SessionDetailInner() {
     } finally {
       setRunningFeature(null);
     }
+  }
+
+  function handleExport() {
+    if (!documentationArtifact || copyFeedback) return;
+    const content = documentationArtifact.content;
+    const sections = content.content;
+    const docFormat = content.document_format || "Document";
+    let md = `# ${docFormat} Notes\n\n`;
+    if (sections && sections.length > 0) {
+      for (const section of sections) {
+        md += `## ${section.section_name}\n\n`;
+        if (!section.content_blocks) continue;
+        if (typeof section.content_blocks === "string") {
+          md += `${section.content_blocks}\n\n`;
+        } else if (Array.isArray(section.content_blocks)) {
+          for (const block of section.content_blocks) {
+            const text = typeof block === "string" ? block : block.text;
+            if (text) md += `${text}\n\n`;
+          }
+        }
+      }
+    }
+    navigator.clipboard.writeText(md.trimEnd()).then(() => {
+      setCopyFeedback(true);
+      setTimeout(() => setCopyFeedback(false), 2000);
+    });
   }
 
   function handleSourceClick(segmentId: string) {
@@ -463,11 +490,21 @@ function SessionDetailInner() {
                   </TabButton>
                 </div>
                 <div className="pb-2 flex gap-1">
-                  <button className="p-2 text-stone-300 hover:text-stone-500 transition-colors" title="Print">
+                  <button
+                    onClick={() => window.print()}
+                    disabled={!documentationArtifact}
+                    className={`p-2 transition-colors ${documentationArtifact ? "text-stone-300 hover:text-stone-500" : "text-stone-200 cursor-not-allowed"}`}
+                    title="Print"
+                  >
                     <span className="material-symbols-outlined text-[20px]">print</span>
                   </button>
-                  <button className="p-2 text-stone-300 hover:text-stone-500 transition-colors" title="Export">
-                    <span className="material-symbols-outlined text-[20px]">ios_share</span>
+                  <button
+                    onClick={handleExport}
+                    disabled={!documentationArtifact || copyFeedback}
+                    className={`p-2 transition-colors ${copyFeedback ? "text-sage-text" : documentationArtifact ? "text-stone-300 hover:text-stone-500" : "text-stone-200 cursor-not-allowed"}`}
+                    title={copyFeedback ? "Copied!" : "Copy to clipboard"}
+                  >
+                    <span className="material-symbols-outlined text-[20px]">{copyFeedback ? "check_circle" : "ios_share"}</span>
                   </button>
                 </div>
               </div>
@@ -722,8 +759,8 @@ function DocumentationView({
               onClick={onRegenerate}
               disabled={isRegenerating}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${isRegenerating
-                  ? "bg-stone-50 text-stone-400 cursor-wait"
-                  : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-800"
+                ? "bg-stone-50 text-stone-400 cursor-wait"
+                : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-800"
                 }`}
             >
               {isRegenerating ? (
