@@ -31,12 +31,12 @@ The core Empathy workflow (create session → upload audio → transcribe → ge
 
 ---
 
-#### Task 1: Export/Copy Documentation
-- [ ] **File:** `frontend_next/app/session/page.tsx` — `DocumentationView` component (~line 697)
-- [ ] Wire the existing Export button (line 469) to build a Markdown string from `artifact.content.content` (sections array)
-- [ ] Walk `sections` → for each section: `## section_name\n` + content_blocks (text only, skip source IDs)
-- [ ] Copy to clipboard via `navigator.clipboard.writeText(markdown)`
-- [ ] Show a brief toast/feedback ("Copied to clipboard ✓") using local state + timeout
+#### Task 1: Export/Copy Documentation ✅ DONE
+- [x] **File:** `frontend_next/app/session/page.tsx` — `DocumentationView` component (~line 697)
+- [x] Wire the existing Export button (line 469) to build a Markdown string from `artifact.content.content` (sections array)
+- [x] Walk `sections` → for each section: `## section_name\n` + content_blocks (text only, skip source IDs)
+- [x] Copy to clipboard via `navigator.clipboard.writeText(markdown)`
+- [x] Show a brief toast/feedback ("Copied to clipboard ✓") using local state + timeout
 
 **Agent:** `frontend-specialist`  
 **INPUT:** `artifact.content.content` sections array  
@@ -46,12 +46,12 @@ The core Empathy workflow (create session → upload audio → transcribe → ge
 
 ---
 
-#### Task 2: Print Documentation
-- [ ] **File:** `frontend_next/app/session/page.tsx` — Wire Print button (line 466)
-- [ ] `onClick={() => window.print()}`
-- [ ] **File:** `frontend_next/app/globals.css` (or add a `print.css`)
-- [ ] Add `@media print` rules: hide header, sidebar, nav, tabs bar — show only `.documentation-view` content
-- [ ] Add a CSS class to `DocumentationView` wrapper for print targeting
+#### Task 2: Print Documentation — SKIPPED
+- [x] ~~**File:** `frontend_next/app/session/page.tsx` — Wire Print button (line 466)~~
+- [x] ~~`onClick={() => window.print()}`~~
+- [x] ~~**File:** `frontend_next/app/globals.css` (or add a `print.css`)~~
+- [x] ~~Add `@media print` rules: hide header, sidebar, nav, tabs bar — show only `.documentation-view` content~~
+- [x] ~~Add a CSS class to `DocumentationView` wrapper for print targeting~~
 
 **Agent:** `frontend-specialist`  
 **INPUT:** Existing DocumentationView DOM  
@@ -61,14 +61,14 @@ The core Empathy workflow (create session → upload audio → transcribe → ge
 
 ---
 
-#### Task 3: Template Selection Dropdown
-- [ ] **File:** `frontend_next/app/session/page.tsx` — `SessionDetailInner`
-- [ ] Import `templatesService` from `../../lib/api`
-- [ ] Add state: `templates`, `selectedTemplateId`
-- [ ] On `load()`, also call `templatesService.listTemplates()` and store result
-- [ ] Render a `<select>` dropdown near the Documentation feature row (above or inline)
-- [ ] Pass `selectedTemplateId` to `handleFeatureClick("documentation")` → thread through to `sessionsService.runFeature(sessionId, feature, selectedTemplateId)`
-- [ ] Also pass `selectedTemplateId` in the `onRegenerate` callback
+#### Task 3: Template Selection Dropdown ✅ DONE
+- [x] **File:** `frontend_next/app/session/page.tsx` — `SessionDetailInner`
+- [x] Import `templatesService` from `../../lib/api`
+- [x] Add state: `templates`, `selectedTemplateId`
+- [x] On `load()`, also call `templatesService.listTemplates()` and store result
+- [x] Render a `<select>` dropdown near the Documentation feature row (above or inline)
+- [x] Pass `selectedTemplateId` to `handleFeatureClick("documentation")` → thread through to `sessionsService.runFeature(sessionId, feature, selectedTemplateId)`
+- [x] Also pass `selectedTemplateId` in the `onRegenerate` callback
 
 **Agent:** `frontend-specialist`  
 **INPUT:** User selects template from dropdown  
@@ -81,16 +81,16 @@ The core Empathy workflow (create session → upload audio → transcribe → ge
 
 ---
 
-#### Task 4: Dashboard Search + Tab Filtering
-- [ ] **File:** `frontend_next/app/page.tsx`
-- [ ] Add state: `searchQuery`, `activeFilter` (default: "all")
-- [ ] Wire `<input>` search (line 105) to `setSearchQuery`
-- [ ] Wire tab buttons (lines 144-147) to `setActiveFilter`
-- [ ] Compute `filteredSessions` using `useMemo`:
+#### Task 4: Dashboard Search + Tab Filtering ✅ DONE
+- [x] **File:** `frontend_next/app/page.tsx`
+- [x] Add state: `searchQuery`, `activeFilter` (default: "all")
+- [x] Wire `<input>` search (line 105) to `setSearchQuery`
+- [x] Wire tab buttons (lines 144-147) to `setActiveFilter`
+- [x] Compute `filteredSessions` using `useMemo`:
   - Search: filter by `client_name` and `notes` (case-insensitive `includes`)
   - Tab: filter by `session.status` mapping: All→no filter, Upcoming→"created", Completed→"completed", Archived→"archived"
-- [ ] Replace `sessions.map(...)` with `filteredSessions.map(...)`
-- [ ] Update counts display
+- [x] Replace `sessions.map(...)` with `filteredSessions.map(...)`
+- [x] Update counts display
 
 **Agent:** `frontend-specialist`  
 **INPUT:** User types in search or clicks tab  
@@ -100,14 +100,14 @@ The core Empathy workflow (create session → upload audio → transcribe → ge
 
 ---
 
-#### Task 5: Session Date Bug Fix
-- [ ] **File:** `frontend_next/app/page.tsx` — `handleCreateSession` (line 37)
-- [ ] Replace line 47 `combinedDate = new Date().toISOString()` with proper date+time combination:
+#### Task 5: Session Date Bug Fix ✅ DONE
+- [x] **File:** `frontend_next/app/page.tsx` — `handleCreateSession` (line 37)
+- [x] Replace line 47 `combinedDate = new Date().toISOString()` with proper date+time combination:
   ```typescript
   combinedDate = new Date(`${sessionDate}T${sessionTime}`).toISOString();
   ```
-- [ ] Also handle case where only date is provided (no time): default to `00:00`
-- [ ] Handle case where neither is provided: let `combinedDate` remain `undefined` (backend defaults to now)
+- [x] Also handle case where only date is provided (no time): default to `00:00`
+- [x] Handle case where neither is provided: let `combinedDate` remain `undefined` (backend defaults to now)
 
 **Agent:** `frontend-specialist`  
 **INPUT:** Date and time form fields  
@@ -121,12 +121,12 @@ The core Empathy workflow (create session → upload audio → transcribe → ge
 
 ---
 
-#### Task 6: Speaker Label Reassignment
-- [ ] **File:** `frontend_next/app/session/page.tsx` — `TranscriptView` component
-- [ ] Add a swap button in transcript header to toggle speaker mapping
-- [ ] Add state `speakerFlipped` (boolean) in `SessionDetailInner`, pass down
-- [ ] In `TranscriptView`, use flipped mapping: if `speakerFlipped`, "Speaker 0" = "Client" and "Speaker 1" = "Therapist"
-- [ ] **[BACKEND — Future]** Persist via `PATCH /sessions/{id}/speaker-map` if needed (not in MVP; local state swap is sufficient for now)
+#### Task 6: Speaker Label Reassignment ✅ DONE
+- [x] **File:** `frontend_next/app/session/page.tsx` — `TranscriptView` component
+- [x] Add a swap button in transcript header to toggle speaker mapping
+- [x] Add state `speakerFlipped` (boolean) in `SessionDetailInner`, pass down
+- [x] In `TranscriptView`, use flipped mapping: if `speakerFlipped`, "Speaker 0" = "Client" and "Speaker 1" = "Therapist"
+- [x] **[BACKEND — Future]** Persist via `PATCH /sessions/{id}/speaker-map` if needed (not in MVP; local state swap is sufficient for now)
 
 **Agent:** `frontend-specialist`  
 **INPUT:** User clicks swap button  
