@@ -52,6 +52,18 @@ class SessionService:
     async def get_transcript(self, session_id: str) -> Dict[str, Any] | None:
         return await self.transcription_repo.get_by_session(session_id)
 
+    async def update_transcript_segment(
+        self, session_id: str, segment_id: str, text: str
+    ) -> bool:
+        updated = await self.transcription_repo.update_segment_text(
+            session_id, segment_id, text
+        )
+        if not updated:
+            raise ValueError(
+                f"Segment {segment_id} not found in session {session_id}"
+            )
+        return True
+
     async def upload_audio(self, session_id: str, file: UploadFile) -> Dict[str, Any]:
         session = await self.session_repo.get_by_id(session_id)
         if not session:

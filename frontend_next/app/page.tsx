@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
@@ -12,6 +12,8 @@ export default function Page() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<string>("all");
 
   // New Session Form State
   const [clientName, setClientName] = useState("");
@@ -42,9 +44,9 @@ export default function Page() {
     try {
       let combinedDate: string | undefined = undefined;
       if (sessionDate && sessionTime) {
-        // A simple approach: Try to combine if they are valid, else let it be undefined.
-        // For now, we omit it or just send current date to avoid parse errors.
-        combinedDate = new Date().toISOString();
+        combinedDate = new Date(`${sessionDate}T${sessionTime}`).toISOString();
+      } else if (sessionDate) {
+        combinedDate = new Date(`${sessionDate}T00:00`).toISOString();
       }
       const data = {
         client_name: clientName,
@@ -62,6 +64,36 @@ export default function Page() {
       setIsCreating(false);
     }
   };
+
+  const statusMap: Record<string, string> = {
+    upcoming: "created",
+    completed: "completed",
+    archived: "archived",
+  };
+
+  const filteredSessions = useMemo(() => {
+    let result = sessions;
+
+    // Search filter
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(
+        (s) =>
+          s.client_name.toLowerCase().includes(q) ||
+          (s.notes && s.notes.toLowerCase().includes(q))
+      );
+    }
+
+    // Tab filter
+    if (activeFilter !== "all") {
+      const mappedStatus = statusMap[activeFilter];
+      if (mappedStatus) {
+        result = result.filter((s) => s.status === mappedStatus);
+      }
+    }
+
+    return result;
+  }, [sessions, searchQuery, activeFilter]);
 
   return (
     <>
@@ -102,7 +134,13 @@ export default function Page() {
           <div className="flex items-center gap-4">
             <div className="relative group">
               <span className="material-symbols-outlined absolute left-4 top-3 text-stone-400 text-[20px] font-light">search</span>
-              <input className="pl-12 pr-6 py-2.5 bg-white border-none rounded-xl text-sm text-stone-600 focus:ring-1 focus:ring-stone-200 focus:bg-stone-50 w-72 shadow-subtle placeholder:text-stone-300 placeholder:font-light transition-all" placeholder="Search patient or notes..." type="text" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-12 pr-6 py-2.5 bg-white border-none rounded-xl text-sm text-stone-600 focus:ring-1 focus:ring-stone-200 focus:bg-stone-50 w-72 shadow-subtle placeholder:text-stone-300 placeholder:font-light transition-all"
+                placeholder="Search patient or notes..."
+                type="text"
+              />
             </div>
             <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 px-6 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all duration-300">
               <span className="material-symbols-outlined text-[18px] font-light">add</span>
@@ -141,18 +179,28 @@ export default function Page() {
           </div>
         </div>
         <div className="flex items-center gap-8 mb-10 border-b border-stone-100 pb-1">
-          <button className="pb-4 text-sm font-medium text-stone-800 border-b border-stone-800">All Sessions</button>
-          <button className="pb-4 text-sm font-medium text-stone-400 hover:text-stone-600 transition-colors border-b border-transparent">Upcoming</button>
-          <button className="pb-4 text-sm font-medium text-stone-400 hover:text-stone-600 transition-colors border-b border-transparent">Completed</button>
-          <button className="pb-4 text-sm font-medium text-stone-400 hover:text-stone-600 transition-colors border-b border-transparent">Archived</button>
+          {(["all", "upcoming", "completed", "archived"] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveFilter(tab)}
+              className={`pb-4 text-sm font-medium transition-colors border-b ${activeFilter === tab
+                ? "text-stone-800 border-stone-800"
+                : "text-stone-400 hover:text-stone-600 border-transparent"
+                }`}
+            >
+              {tab === "all" ? "All Sessions" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+            </button>
+          ))}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {isLoading ? (
             <div className="col-span-full py-12 text-center text-stone-400">Loading sessions...</div>
-          ) : sessions.length === 0 ? (
-            <div className="col-span-full py-12 text-center text-stone-400">No sessions found.</div>
+          ) : filteredSessions.length === 0 ? (
+            <div className="col-span-full py-12 text-center text-stone-400">
+              {sessions.length === 0 ? "No sessions found." : "No sessions match your search."}
+            </div>
           ) : (
-            sessions.map((session) => (
+            filteredSessions.map((session) => (
               <div key={session._id} className="bg-white rounded-2xl shadow-subtle p-8 flex flex-col justify-between hover:shadow-floating transition-all duration-500 border border-transparent hover:border-stone-50">
                 <div className="mb-8">
                   <div className="flex items-start justify-between mb-6">
@@ -224,7 +272,7 @@ export default function Page() {
           </div>
         </div>
         <div className="mt-12 flex items-center justify-between border-t border-stone-100 pt-8">
-          <p className="text-xs text-stone-400 font-light">Showing <span className="font-medium text-stone-600">{sessions.length > 0 ? 1 : 0}-{sessions.length}</span> of <span className="font-medium text-stone-600">{sessions.length}</span> sessions</p>
+          <p className="text-xs text-stone-400 font-light">Showing <span className="font-medium text-stone-600">{filteredSessions.length > 0 ? 1 : 0}-{filteredSessions.length}</span> of <span className="font-medium text-stone-600">{sessions.length}</span> sessions</p>
           <div className="flex items-center gap-3">
             <button className="p-2 rounded-lg bg-white text-stone-300 hover:text-stone-600 hover:shadow-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-all" disabled>
               <span className="material-symbols-outlined text-[20px] font-light">chevron_left</span>

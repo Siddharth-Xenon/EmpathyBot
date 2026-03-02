@@ -39,6 +39,15 @@ class TranscriptionRepository:
         )
         return result.modified_count > 0
 
+    async def update_segment_text(
+        self, session_id: str, segment_id: str, new_text: str
+    ) -> bool:
+        result = await self.collection.update_one(
+            {"session_id": session_id, "transcript.id": segment_id},
+            {"$set": {"transcript.$.text": new_text}},
+        )
+        return result.modified_count > 0
+
     async def get_by_session(self, session_id: str) -> Optional[dict]:
         doc = await self.collection.find_one(
             {"session_id": session_id},

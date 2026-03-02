@@ -66,6 +66,7 @@ function SessionDetailInner() {
   const [templates, setTemplates] = useState<NoteTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [copyFeedback, setCopyFeedback] = useState(false);
+  const [speakerFlipped, setSpeakerFlipped] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -284,6 +285,28 @@ function SessionDetailInner() {
       }, 50);
     } else {
       setActiveTab("transcript");
+    }
+  }
+
+  async function handleSegmentEdit(segmentId: string, newText: string) {
+    if (!sessionId || !transcription) return;
+    // Optimistic update
+    setTranscription(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        transcript: prev.transcript.map(seg =>
+          seg.id === segmentId ? { ...seg, text: newText } : seg
+        ),
+      };
+    });
+    try {
+      await sessionsService.updateTranscriptSegment(sessionId, segmentId, newText);
+    } catch (e: any) {
+      console.error("Failed to save segment edit:", e);
+      // Revert on failure by refetching
+      const fresh = await sessionsService.getSessionTranscript(sessionId);
+      setTranscription(fresh.transcription);
     }
   }
 
@@ -542,7 +565,7 @@ function SessionDetailInner() {
               <div className="flex-1 overflow-y-auto">
                 {activeTab === "transcript" && (
                   hasTranscript ? (
-                    <TranscriptView segments={transcription!.transcript} currentTime={currentTime} isPlaying={isPlaying} onSeekAndPlay={(t) => { seekTo(t); const el = audioRef.current; if (el && el.paused) { el.play(); setIsPlaying(true); } }} />
+                    <TranscriptView segments={transcription!.transcript} currentTime={currentTime} isPlaying={isPlaying} speakerFlipped={speakerFlipped} onToggleSpeaker={() => setSpeakerFlipped(f => !f)} onSeekAndPlay={(t) => { seekTo(t); const el = audioRef.current; if (el && el.paused) { el.play(); setIsPlaying(true); } }} onEditSegment={handleSegmentEdit} />
                   ) : (
                     <UploadState sessionId={sessionId!} onUploadComplete={() => window.location.reload()} />
                   )
@@ -666,7 +689,11 @@ function FeatureRow({ icon, title, description, unlocked, done, loading, onClick
   );
 }
 
-function TranscriptView({ segments, currentTime, isPlaying, onSeekAndPlay }: { segments: TranscriptSegment[]; currentTime: number; isPlaying: boolean; onSeekAndPlay: (t: number) => void }) {
+function TranscriptView({ segments, currentTime, isPlaying, speakerFlipped, onToggleSpeaker, onSeekAndPlay, onEditSegment }: { segments: TranscriptSegment[]; currentTime: number; isPlaying: boolean; speakerFlipped?: boolean; onToggleSpeaker?: () => void; onSeekAndPlay: (t: number) => void; onEditSegment?: (segmentId: string, newText: string) => void }) {
+  const getSpeakerLabel = (speaker: string) => {
+    if (speakerFlipped) return speaker === "Speaker 0" ? "Client" : "Therapist";
+    return speaker === "Speaker 0" ? "Therapist" : "Client";
+  };
   const speakerColors: Record<string, { bg: string; activeBg: string; text: string; border: string; activeBorder: string; accent: string }> = {
     "Speaker 0": { bg: "bg-sage-light/30", activeBg: "bg-sage-light/80", text: "text-sage-text", border: "border-sage-text/10", activeBorder: "border-sage-text/40", accent: "border-l-sage-text" },
     "Speaker 1": { bg: "bg-blue-mist/30", activeBg: "bg-blue-mist/80", text: "text-blue-text", border: "border-blue-text/10", activeBorder: "border-blue-text/40", accent: "border-l-blue-text" },
@@ -680,6 +707,9 @@ function TranscriptView({ segments, currentTime, isPlaying, onSeekAndPlay }: { s
   });
 
   const activeRef = useRef<HTMLDivElement | null>(null);
+  const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
+  const [draftText, setDraftText] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (isPlaying && activeRef.current) {
@@ -687,24 +717,62 @@ function TranscriptView({ segments, currentTime, isPlaying, onSeekAndPlay }: { s
     }
   }, [activeIndex, isPlaying]);
 
+  function startSegmentEdit(seg: TranscriptSegment) {
+    if (!onEditSegment || !seg.id) return;
+    setEditingSegmentId(seg.id);
+    setDraftText(seg.text);
+    setTimeout(() => {
+      const ta = textareaRef.current;
+      if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    }, 0);
+  }
+
+  function commitSegmentEdit(segId: string) {
+    const trimmed = draftText.trim();
+    const original = segments.find(s => s.id === segId)?.text ?? "";
+    if (onEditSegment && trimmed && trimmed !== original) {
+      onEditSegment(segId, trimmed);
+    }
+    setEditingSegmentId(null);
+  }
+
+  function cancelSegmentEdit() {
+    setEditingSegmentId(null);
+  }
+
   return (
     <div className="p-6 space-y-3">
+      {onToggleSpeaker && (
+        <div className="flex items-center justify-end mb-2">
+          <button
+            onClick={onToggleSpeaker}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-800 transition-colors"
+            title="Swap speaker labels"
+          >
+            <span className="material-symbols-outlined text-[14px]">swap_horiz</span>
+            Swap Speakers
+          </button>
+        </div>
+      )}
       {segments.map((seg, i) => {
         const color = speakerColors[seg.speaker] ?? { bg: "bg-stone-50/50", activeBg: "bg-stone-100", text: "text-stone-600", border: "border-stone-200/50", activeBorder: "border-stone-300", accent: "border-l-stone-500" };
         const isActive = i === activeIndex;
+        const isEditing = editingSegmentId === seg.id;
         return (
           <div
             key={i}
             ref={isActive ? activeRef : undefined}
-            onClick={() => seg.start_time !== undefined && onSeekAndPlay(seg.start_time)}
-            className={`rounded-xl p-4 border cursor-pointer transition-all duration-300 ${isActive
-              ? `${color.activeBg} ${color.activeBorder} ${color.accent} border-l-[4px] shadow-sm scale-[1.01] ring-1 ring-black/5`
-              : `${color.bg} ${color.border} hover:bg-stone-50 hover:border-stone-200 border-l px-4`
+            onClick={() => !isEditing && seg.start_time !== undefined && onSeekAndPlay(seg.start_time)}
+            className={`rounded-xl p-4 border transition-all duration-300 ${isEditing
+              ? `${color.bg} ${color.border} border-l cursor-default`
+              : isActive
+                ? `${color.activeBg} ${color.activeBorder} ${color.accent} border-l-[4px] shadow-sm scale-[1.01] ring-1 ring-black/5 cursor-pointer`
+                : `${color.bg} ${color.border} hover:bg-stone-50 hover:border-stone-200 border-l px-4 cursor-pointer`
               }`}
           >
             <div className="flex items-center gap-2 mb-1.5">
               <span className={`text-[11px] font-semibold uppercase tracking-wide ${color.text}`}>
-                {seg.speaker === "Speaker 0" ? "Therapist" : "Client"}
+                {getSpeakerLabel(seg.speaker)}
               </span>
               {seg.start_time !== undefined && (
                 <span className={`text-[10px] font-light transition-colors ${isActive ? "text-stone-500" : "text-stone-300"}`}>
@@ -712,7 +780,31 @@ function TranscriptView({ segments, currentTime, isPlaying, onSeekAndPlay }: { s
                 </span>
               )}
             </div>
-            <p className="text-sm text-stone-700 leading-relaxed font-light">{seg.text}</p>
+            {isEditing ? (
+              <div onClick={(e) => e.stopPropagation()}>
+                <textarea
+                  ref={textareaRef}
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") { e.preventDefault(); cancelSegmentEdit(); }
+                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); commitSegmentEdit(seg.id); }
+                  }}
+                  onBlur={() => commitSegmentEdit(seg.id)}
+                  rows={3}
+                  className="w-full text-sm text-stone-700 leading-relaxed font-light bg-white/80 border border-stone-200 rounded-lg px-3 py-2 resize-none focus:outline-none focus:border-stone-400 focus:ring-1 focus:ring-stone-200 transition-colors"
+                />
+                <p className="text-[10px] text-stone-300 mt-1">Enter to save · Esc to cancel</p>
+              </div>
+            ) : (
+              <p
+                className={`text-sm text-stone-700 leading-relaxed font-light ${onEditSegment ? "cursor-text hover:text-stone-900" : ""}`}
+                onClick={(e) => { e.stopPropagation(); startSegmentEdit(seg); }}
+                title={onEditSegment ? "Click to edit" : undefined}
+              >
+                {seg.text}
+              </p>
+            )}
           </div>
         );
       })}
