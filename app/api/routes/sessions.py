@@ -1,6 +1,7 @@
 import os
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Request
+from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 from google.cloud import storage
 from typing import Optional
@@ -91,6 +92,29 @@ async def get_transcript(session_id: str):
             status_code=404, detail="No transcription found for this session"
         )
     return {"status": "success", "transcription": transcript}
+
+
+class SegmentTextUpdate(BaseModel):
+    text: str
+
+
+@router.patch(
+    "/{session_id}/transcript/segments/{segment_id}",
+    summary="Update transcript segment text",
+    description="Updates the text of a single transcript segment (inline edit).",
+    responses={404: {"description": "Segment not found in this session."}},
+)
+async def update_segment(
+    session_id: str, segment_id: str, data: SegmentTextUpdate,
+):
+    service = await _get_service()
+    try:
+        await service.update_transcript_segment(
+            session_id, segment_id, data.text
+        )
+        return {"status": "success"}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.post(

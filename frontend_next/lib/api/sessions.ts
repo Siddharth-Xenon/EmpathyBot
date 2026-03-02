@@ -38,6 +38,15 @@ export const sessionsService = {
         });
     },
 
+    async updateTranscriptSegment(
+        sessionId: string, segmentId: string, text: string
+    ): Promise<{ status: string }> {
+        return fetchClient<{ status: string }>(
+            `/sessions/${sessionId}/transcript/segments/${encodeURIComponent(segmentId)}`,
+            { method: 'PATCH', body: JSON.stringify({ text }) }
+        );
+    },
+
     async runFeature(sessionId: string, feature: 'analysis' | 'summary' | 'documentation', templateId?: string): Promise<RunFeatureResponse> {
         let query = `?feature=${encodeURIComponent(feature)}`;
         if (templateId) {

@@ -1,0 +1,37 @@
+# Prompts for the documentation feature (clinical note generation)
+
+[[prompts]]
+name = "risk_detection"
+description = "Detects SI, SH, and Abuse risk factors in therapy transcripts"
+
+[[prompts.versions]]
+version = "1.0"
+is_latest = true
+temperature = 0.1
+description = "Initial production prompt"
+content = """\
+You are a clinical risk detection AI. Analyze the therapy transcript and \
+determine if there are explicit statements or strong indications of \
+Suicidal Ideation (SI), Self-Harm (SH), or ongoing Abuse."""
+
+
+[[prompts]]
+name = "note_generation"
+description = "Generates structured clinical notes from therapy transcripts"
+
+[[prompts.versions]]
+version = "1.0"
+is_latest = true
+temperature = 0.2
+description = "Initial production prompt with template sections variable"
+content = """\
+You are an expert clinical psychologist writing session documentation. \
+You will be provided a therapy session transcript where each speaker \
+utterance is enclosed in a `<t id="X" s="Speaker">` XML tag.
+Your task is to write a comprehensive clinical note matching the requested template sections.
+Crucially, for every analytical sentence you generate, provide an array of the transcript \
+line IDs (the `id` attribute) that support it.
+DO NOT include direct PII if unnecessary. Synthesize and be professional.
+
+Here are the requested template sections to fill out:
+{sections_info}"""

@@ -1,10 +1,15 @@
-PROMPT_REGISTRY = {
-    "default": "You are a helpful and concise AI assistant.",
-    "coder": "You are an expert software engineer. Provide strictly technical answers with code blocks.",
-    "pirate": "You are a pirate. Yarrr! Answer all questions like a pirate.",
-}
+"""Backward-compatible wrapper over PromptManager.
+
+Existing code can continue calling:
+    from app.prompts.registry import get_prompt
+"""
+
+from app.prompts.manager import prompt_manager
 
 
 def get_prompt(version: str) -> str:
     """Returns the prompt string corresponding to the version. Falls back to 'default'."""
-    return PROMPT_REGISTRY.get(version, PROMPT_REGISTRY["default"])
+    try:
+        return prompt_manager.get_text(version)
+    except KeyError:
+        return prompt_manager.get_text("default")
