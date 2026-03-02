@@ -9,6 +9,7 @@ from google.cloud import storage
 
 from app.config import settings
 from app.repositories.session_repository import SessionRepository
+from app.repositories.client_repository import ClientRepository
 from app.repositories.artifact_repository import (
     TranscriptionRepository,
     ArtifactRepository,
@@ -36,9 +37,19 @@ class SessionService:
         self.session_repo = SessionRepository(db)
         self.transcription_repo = TranscriptionRepository(db)
         self.artifact_repo = ArtifactRepository(db)
+        self.client_repo = ClientRepository(db)
         self.transcription_service = TranscriptionService()
 
     async def create_session(self, data: SessionCreate) -> Dict[str, Any]:
+        if data.client_id:
+            # Validate client exists and auto-populate name
+            client = await self.client_repo.get_by_id(data.client_id)
+            if not client:
+                raise ValueError(f"Client with ID {data.client_id} not found")
+            data.client_name = client.get("name")
+        elif not data.client_name:
+            raise ValueError("Either client_id or client_name must be provided")
+            
         session_id = await self.session_repo.create(data)
         session = await self.session_repo.get_by_id(session_id)
         return session

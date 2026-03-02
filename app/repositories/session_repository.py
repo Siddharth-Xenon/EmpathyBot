@@ -15,6 +15,7 @@ class SessionRepository:
     async def create(self, data: SessionCreate) -> str:
         doc = {
             "client_name": data.client_name,
+            "client_id": data.client_id,
             "session_date": data.session_date or datetime.utcnow(),
             "notes": data.notes,
             "audio_file_path": None,
@@ -58,3 +59,11 @@ class SessionRepository:
             {"$set": {"status": status, "updated_at": datetime.utcnow()}},
         )
         return result.modified_count > 0
+
+    async def list_by_client(self, client_id: str, limit: int = 50) -> List[dict]:
+        cursor = self.collection.find({"client_id": client_id}).sort("created_at", -1).limit(limit)
+        results = []
+        async for doc in cursor:
+            doc["_id"] = str(doc["_id"])
+            results.append(doc)
+        return results
