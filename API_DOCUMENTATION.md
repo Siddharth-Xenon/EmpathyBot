@@ -91,7 +91,8 @@ Create a new therapy session record.
 - **Request Body:**
   ```json
   {
-    "client_name": "string",
+    "client_id": "string (optional, valid client ID)",
+    "client_name": "string (optional, but required if client_id is not provided)",
     "session_date": "2023-10-15T12:00:00Z (optional)",
     "notes": "string (optional)"
   }
@@ -136,7 +137,12 @@ Retrieve full details of a specific therapy session.
   ```json
   {
     "status": "success",
-    "session": { /* Full Session Object */ }
+    "session": { 
+      "id": "schema_id",
+      "client_id": "client_id (optional)",
+      "client_name": "...",
+      /* Full Session Object */
+    }
   }
   ```
 
@@ -264,4 +270,96 @@ Update fields in an existing template. Only fields provided are updated.
   {
     "status": "success"
   }
+  ```
+
+---
+
+## 5. Clients API (`/clients`)
+
+### 5.1 Create Client (POST `/clients/`)
+Create a new client profile.
+
+- **URL:** `/clients/`
+- **Method:** `POST`
+- **Request Body:**
+  ```json
+  {
+    "name": "string (required)",
+    "phone": "string (required)",
+    "email": "string (optional)",
+    "date_of_birth": "YYYY-MM-DD (optional)"
+  }
+  ```
+- **Response (201 Created):** 
+  ```json
+  {
+    "id": "schema_id",
+    "name": "string",
+    "phone": "string",
+    "status": "active",
+    "created_at": "...",
+    "updated_at": "..."
+  }
+  ```
+- **Errors:**
+  - `422`: Validation Error (e.g. missing name or phone)
+
+### 5.2 List Clients (GET `/clients/`)
+List all active clients.
+
+- **URL:** `/clients/`
+- **Method:** `GET`
+- **Response (200 OK):**
+  ```json
+  [
+    { /* ClientResponse Object */ }
+  ]
+  ```
+
+### 5.3 Search Clients (GET `/clients/search`)
+Search active clients by partial match on their name.
+
+- **URL:** `/clients/search`
+- **Method:** `GET`
+- **Query Parameters:**
+  - `q`: Required string to search for within the client `name`.
+- **Response (200 OK):**
+  ```json
+  [
+    { /* ClientResponse Object */ }
+  ]
+  ```
+
+### 5.4 Get Client (GET `/clients/{client_id}`)
+- **URL:** `/clients/{client_id}`
+- **Method:** `GET`
+- **Response (200 OK):** Complete `ClientResponse` Object.
+- **Errors:**
+  - `404`: Client not found
+
+### 5.5 Update Client (PUT `/clients/{client_id}`)
+Update specific fields of an existing client.
+
+- **URL:** `/clients/{client_id}`
+- **Method:** `PUT`
+- **Request Body:** Same shape as Create Client, but all fields are optional.
+- **Response (200 OK):** Updated `ClientResponse` Object.
+
+### 5.6 Delete Client (DELETE `/clients/{client_id}`)
+Soft-deletes a client (updates status to 'inactive').
+
+- **URL:** `/clients/{client_id}`
+- **Method:** `DELETE`
+- **Response (200 OK):** Current state of the soft-deleted client.
+
+### 5.7 List Client Sessions (GET `/clients/{client_id}/sessions`)
+Gets all sessions tied to a specific client ID.
+
+- **URL:** `/clients/{client_id}/sessions`
+- **Method:** `GET`
+- **Response (200 OK):**
+  ```json
+  [
+    { /* SessionResponse Object */ }
+  ]
   ```
