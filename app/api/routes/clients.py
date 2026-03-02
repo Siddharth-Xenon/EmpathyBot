@@ -1,11 +1,16 @@
+import logging
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.config import settings
 from app.database import get_database
 from app.models.client import ClientCreate, ClientResponse, ClientUpdate
+from app.models.memory import MemoryResponse, MemorySearchResponse
 from app.models.session import SessionResponse
 from app.services.client_service import ClientService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -163,4 +168,168 @@ async def get_client_sessions(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e)
+        )
+
+
+# ---------------------------------------------------------------------------
+# Memory endpoints — backed by mem0 vector memory
+# Memories are scoped per client (cross-session), not individual sessions.
+# ---------------------------------------------------------------------------
+
+
+def _require_mem0_enabled() -> None:
+    """Guard: raise 503 if mem0 integration is disabled."""
+    if not settings.mem0_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Memory feature is not enabled. Set MEM0_ENABLED=true in .env",
+        )
+
+
+@router.get(
+    "/{client_id}/memories",
+    response_model=List[MemoryResponse],
+    summary="List client memories",
+    description="Returns all extracted memories for a client, paginated.",
+)
+async def list_client_memories(
+    client_id: str,
+    page: int = Query(1, ge=1, description="Page number (1-indexed)"),
+    page_size: int = Query(50, ge=1, le=100, description="Memories per page"),
+    service: ClientService = Depends(get_client_service),
+):
+    """List all memories stored in mem0 for this client."""
+    _require_mem0_enabled()
+
+    # Validate client exists
+    client = await service.get_client(client_id)
+    if not client:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client with ID {client_id} not found",
+        )
+
+    try:
+        from app.services.memory_service import MemoryService
+
+        memory_service = MemoryService()
+        memories = await memory_service.get_all(
+            client_id=client_id, page=page, page_size=page_size
+        )
+        return memories
+    except Exception as e:
+        logger.error("Failed to list memories for client %s: %s", client_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to retrieve memories from mem0: {str(e)}",
+        )
+
+
+@router.get(
+    "/{client_id}/memories/search",
+    response_model=List[MemorySearchResponse],
+    summary="Search client memories",
+    description="Semantic search across a client's extracted memories.",
+)
+async def search_client_memories(
+    client_id: str,
+    q: str = Query(..., min_length=2, description="Natural language search query"),
+    limit: int = Query(10, ge=1, le=50, description="Max results"),
+    service: ClientService = Depends(get_client_service),
+):
+    """Search memories for this client using semantic vector search."""
+    _require_mem0_enabled()
+
+    client = await service.get_client(client_id)
+    if not client:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client with ID {client_id} not found",
+        )
+
+    try:
+        from app.services.memory_service import MemoryService
+
+        memory_service = MemoryService()
+        results = await memory_service.search(
+            client_id=client_id, query=q, limit=limit
+        )
+        return results
+    except Exception as e:
+        logger.error("Memory search failed for client %s: %s", client_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Memory search failed: {str(e)}",
+        )
+
+
+@router.delete(
+    "/{client_id}/memories/{memory_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Delete a specific memory",
+    description="Remove a single memory entry by its mem0 ID.",
+)
+async def delete_client_memory(
+    client_id: str,
+    memory_id: str,
+    service: ClientService = Depends(get_client_service),
+):
+    """Delete one memory for this client."""
+    _require_mem0_enabled()
+
+    client = await service.get_client(client_id)
+    if not client:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client with ID {client_id} not found",
+        )
+
+    try:
+        from app.services.memory_service import MemoryService
+
+        memory_service = MemoryService()
+        await memory_service.delete_memory(memory_id=memory_id)
+        return {"status": "success", "message": f"Memory {memory_id} deleted"}
+    except Exception as e:
+        logger.error("Failed to delete memory %s: %s", memory_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to delete memory: {str(e)}",
+        )
+
+
+@router.delete(
+    "/{client_id}/memories",
+    status_code=status.HTTP_200_OK,
+    summary="Delete all client memories",
+    description="Remove all memories for a client from mem0.",
+)
+async def delete_all_client_memories(
+    client_id: str,
+    service: ClientService = Depends(get_client_service),
+):
+    """Delete every memory for this client. Used for data cleanup."""
+    _require_mem0_enabled()
+
+    client = await service.get_client(client_id)
+    if not client:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client with ID {client_id} not found",
+        )
+
+    try:
+        from app.services.memory_service import MemoryService
+
+        memory_service = MemoryService()
+        await memory_service.delete_all_for_client(client_id=client_id)
+        return {
+            "status": "success",
+            "message": f"All memories deleted for client {client_id}",
+        }
+    except Exception as e:
+        logger.error("Failed to delete all memories for client %s: %s", client_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to delete memories: {str(e)}",
         )

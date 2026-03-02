@@ -12,3 +12,4 @@ motor>=3.3.0
 
 
 google-cloud-storage>=2.13.0
+mem0ai>=0.1.0
