@@ -7,7 +7,6 @@ from app.config import settings
 from app.database import get_database
 from app.models.client import ClientCreate, ClientResponse, ClientUpdate
 from app.models.memory import MemoryResponse, MemorySearchResponse
-from app.models.session import SessionResponse
 from app.services.client_service import ClientService
 
 logger = logging.getLogger(__name__)
@@ -121,7 +120,7 @@ async def update_client(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Client with ID {client_id} not found"
         )
-        
+
     updated = await service.update_client(client_id, data)
     if not updated:
         raise HTTPException(
@@ -153,7 +152,6 @@ async def delete_client(
 
 @router.get(
     "/{client_id}/sessions",
-    response_model=List[SessionResponse],  # Will require updating the session model imports later
     summary="Get client sessions",
     description="List all therapy sessions associated with this client."
 )

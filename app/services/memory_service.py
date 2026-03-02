@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from mem0 import AsyncMemoryClient
 
 from app.config import settings
+from app.models.transcription import TranscriptSegment
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ class MemoryService:
     async def add_from_transcript(
         self,
         client_id: str,
-        transcript: List[Dict[str, Any]],
+        transcript: List["TranscriptSegment"],
         session_id: str,
         session_date: str,
     ) -> Dict[str, Any]:
@@ -78,7 +79,7 @@ class MemoryService:
 
         Args:
             client_id: The client this transcript belongs to (becomes user_id in mem0).
-            transcript: List of transcript segments with 'speaker' and 'text' keys.
+            transcript: List of TranscriptSegment models.
             session_id: ID of the session this transcript came from (stored as metadata).
             session_date: Date of the session (stored as metadata).
 
@@ -89,10 +90,10 @@ class MemoryService:
         messages = [
             {
                 "role": "user",
-                "content": f"{segment.get('speaker', 'Unknown')}: {segment.get('text', '')}",
+                "content": f"{segment.speaker}: {segment.text}",
             }
             for segment in transcript
-            if segment.get("text")
+            if segment.text
         ]
 
         if not messages:
