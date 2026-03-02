@@ -34,3 +34,8 @@ Therapists need to consult with peers or supervisors when they feel stuck on a c
 The Tedious Task: Compiling months of history into a concise summary to present to a supervisor.
 The "Copilot" Use Case:
 The LLM aggregates the client's file into a standard "Case Presentation" format. Furthermore, the therapist can use the LLM as a sounding board: "I've been using CBT for this client's OCD for 6 months and we've hit a plateau. What are 3 alternative evidence-based modalities I could consider integrating?"
+
+
+7. Additional Node Sections in Documentation 
+8. Find a way to extract a meeting session from Google Meets to our portal 
+ 
