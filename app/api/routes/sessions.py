@@ -27,17 +27,22 @@ async def _get_service() -> SessionService:
         "The session starts in `created` status and is ready to receive an audio upload."
     ),
     response_description="The newly created session object with its MongoDB ID.",
+    responses={400: {"description": "Client not found or missing required fields."}},
 )
 async def create_session(data: SessionCreate):
     """
     **Request body:**
-    - `client_name` (str, required): Name of the therapy client.
+    - `client_id` (str, optional): ID of the existing client.
+    - `client_name` (str, optional): Name of the client (required if client_id is not provided).
     - `session_date` (datetime, optional): Defaults to current UTC time.
     - `notes` (str, optional): Free-text notes about the session.
     """
     service = await _get_service()
-    session = await service.create_session(data)
-    return {"status": "success", "session": session}
+    try:
+        session = await service.create_session(data)
+        return {"status": "success", "session": session}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get(

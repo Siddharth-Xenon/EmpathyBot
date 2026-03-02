@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import chat, transcription, sessions, templates
+from app.api.routes import chat, transcription, sessions, templates, clients
 from app.database import get_database, close_database
 
 # UI is handled by Next.js frontend
@@ -35,6 +35,7 @@ app.add_middleware(
 
 app.include_router(chat.router, prefix="/chat", tags=["chat"])
 app.include_router(transcription.router, prefix="/transcribe", tags=["transcription"])
+app.include_router(clients.router, prefix="/clients", tags=["clients"])
 app.include_router(sessions.router, prefix="/sessions", tags=["sessions"])
 app.include_router(templates.router, prefix="/templates", tags=["templates"])
 
