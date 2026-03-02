@@ -7,10 +7,12 @@ import { format, parseISO } from "date-fns";
 import {
   sessionsService,
   transcribeService,
+  templatesService,
   Session,
   Transcription,
   Artifact,
   TranscriptSegment,
+  NoteTemplate,
 } from "../../lib/api";
 
 type TabKey = "transcript" | "notes" | "insights";
@@ -61,6 +63,8 @@ function SessionDetailInner() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [runningFeature, setRunningFeature] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<NoteTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -187,6 +191,14 @@ function SessionDetailInner() {
         if (artifactsRes.status === "fulfilled") {
           setArtifacts(artifactsRes.value.artifacts || []);
         }
+
+        // Fetch templates (non-blocking, failure is non-critical)
+        try {
+          const tpls = await templatesService.listTemplates();
+          setTemplates(tpls);
+          const def = tpls.find(t => t.is_default);
+          if (def) setSelectedTemplateId(def._id);
+        } catch { /* templates unavailable, use backend default */ }
       } catch (e: any) {
         setError(e.message || "Something went wrong.");
       } finally {
@@ -222,7 +234,9 @@ function SessionDetailInner() {
 
     setRunningFeature(feature);
     try {
-      await sessionsService.runFeature(sessionId, feature);
+      await sessionsService.runFeature(sessionId, feature,
+        feature === "documentation" && selectedTemplateId ? selectedTemplateId : undefined
+      );
       const refreshed = await sessionsService.getArtifacts(sessionId);
       setArtifacts(refreshed.artifacts || []);
       setActiveTab(featureToTab[feature] || "notes");
@@ -452,6 +466,21 @@ function SessionDetailInner() {
                     onClick={() => handleFeatureClick("analysis")}
                   />
                   <div className="mt-2 pt-2 border-t border-dashed border-stone-100">
+                    {templates.length > 0 && (
+                      <div className="px-4 py-2 flex items-center gap-2">
+                        <span className="material-symbols-outlined text-stone-300 text-[16px]">draft</span>
+                        <select
+                          value={selectedTemplateId}
+                          onChange={(e) => setSelectedTemplateId(e.target.value)}
+                          className="flex-1 text-xs text-stone-600 bg-transparent border border-stone-200 rounded-lg px-2 py-1.5 focus:outline-none focus:border-stone-400 transition-colors font-medium"
+                        >
+                          <option value="">Default (SOAP)</option>
+                          {templates.map(t => (
+                            <option key={t._id} value={t._id}>{t.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <FeatureRow
                       icon="description"
                       title="Documentation"
