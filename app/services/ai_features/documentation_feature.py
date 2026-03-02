@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 from app.services.ai_features.base import IAServiceFeature
 from app.services.llm.llm_factory import get_llm
+from app.prompts import prompt_manager
 from app.config import settings
 
 
@@ -64,17 +65,14 @@ class DocumentationFeature(IAServiceFeature):
             lines.append(f'<t id="{index}" s="{speaker}">{text}</t>')
         return "\n".join(lines)
     async def _detect_risk(self, formatted_transcript: str) -> Dict[str, Any]:
-        system_instruction = (
-            "You are a clinical risk detection AI. Analyze the therapy transcript and determine if there are explicit statements "
-            "or strong indications of Suicidal Ideation (SI), Self-Harm (SH), or ongoing Abuse."
-        )
+        prompt = prompt_manager.get("risk_detection")
 
         try:
             result = await self.llm.generate_structured(
                 prompt=formatted_transcript,
                 schema=RiskDetectionResult,
-                system_prompt=system_instruction,
-                temperature=0.1,
+                system_prompt=prompt.text,
+                temperature=prompt.temperature or 0.1,
             )
             return result.model_dump()
         except Exception as e:
@@ -122,21 +120,14 @@ class DocumentationFeature(IAServiceFeature):
         for s in template_sections:
             sections_info += f"- **{s['name']}**: {s.get('description', 'No specific instructions')}\n"
 
-        system_instruction = (
-            "You are an expert clinical psychologist writing session documentation. "
-            "You will be provided a therapy session transcript where each speaker utterance is enclosed in a `<t id=\"X\" s=\"Speaker\">` XML tag.\n"
-            "Your task is to write a comprehensive clinical note matching the requested template sections.\n"
-            "Crucially, for every analytical sentence you generate, provide an array of the transcript line IDs (the `id` attribute) that support it.\n"
-            "DO NOT include direct PII if unnecessary. Synthesize and be professional.\n\n"
-            f"Here are the requested template sections to fill out:\n{sections_info}"
-        )
+        prompt = prompt_manager.get("note_generation", sections_info=sections_info)
 
         try:
             result = await self.llm.generate_structured(
                 prompt=formatted_transcript,
                 schema=NoteGenerationResult,
-                system_prompt=system_instruction,
-                temperature=0.2,
+                system_prompt=prompt.text,
+                temperature=prompt.temperature or 0.2,
             )
             result.note_sections = self._verify_source_ids(result.note_sections, transcript_len)
             return result.model_dump()
