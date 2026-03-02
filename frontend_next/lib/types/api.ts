@@ -30,6 +30,7 @@ export interface TranscribeResponse {
 
 export interface SessionCreateRequest {
     client_name: string;
+    client_id?: string;
     session_date?: string;
     notes?: string;
 }
@@ -143,4 +144,29 @@ export interface NoteTemplate extends TemplateCreateRequest {
 
 export interface DeleteResponse {
     status: string;
+}
+
+export interface Client {
+    id: string;
+    name: string;
+    phone: string;
+    email?: string;
+    date_of_birth?: string;
+    status: string;
+    created_at?: string;
+    updated_at?: string;
+}
+
+export interface ClientCreateRequest {
+    name: string;
+    phone: string;
+    email?: string;
+    date_of_birth?: string;
+}
+
+export interface ClientUpdateRequest {
+    name?: string;
+    phone?: string;
+    email?: string;
+    date_of_birth?: string;
 }
