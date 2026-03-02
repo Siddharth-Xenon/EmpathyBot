@@ -7,6 +7,8 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from bson import ObjectId
 from google.cloud import storage
 
+import logging
+
 from app.config import settings
 from app.repositories.session_repository import SessionRepository
 from app.repositories.client_repository import ClientRepository
@@ -21,6 +23,8 @@ from app.services.ai_features.base import IAServiceFeature
 from app.services.ai_features.analysis_feature import AnalysisFeature
 from app.services.ai_features.summarize_feature import SummarizeFeature
 from app.services.ai_features.documentation_feature import DocumentationFeature
+
+logger = logging.getLogger(__name__)
 
 # GCS Bucket for audio storage
 GCS_BUCKET_NAME = "empathy-audio-uploads-project-8ce44e60-1ef1-431b-b4f"
@@ -107,6 +111,26 @@ class SessionService:
         transcript = self.transcription_service.transcribe_file(gcs_uri)
         await self.transcription_repo.update_transcript(transcription_id, transcript)
         await self.session_repo.update_status(session_id, "transcribed")
+
+        # Auto-extract memories if mem0 is enabled and session has a client_id.
+        # Fire-and-forget: memory extraction must never block or fail the transcription flow.
+        if settings.mem0_enabled and session.get("client_id"):
+            try:
+                from app.services.memory_service import MemoryService
+
+                memory_service = MemoryService()
+                await memory_service.add_from_transcript(
+                    client_id=session["client_id"],
+                    transcript=transcript,
+                    session_id=session_id,
+                    session_date=str(session.get("session_date", "")),
+                )
+            except Exception as e:
+                logger.warning(
+                    "Memory extraction failed for session %s: %s",
+                    session_id,
+                    e,
+                )
 
         return {
             "session_id": session_id,

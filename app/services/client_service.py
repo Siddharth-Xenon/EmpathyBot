@@ -1,10 +1,14 @@
+import logging
 from typing import Any, Dict, List, Optional
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.config import settings
 from app.models.client import ClientCreate, ClientUpdate
 from app.repositories.client_repository import ClientRepository
 from app.repositories.session_repository import SessionRepository
+
+logger = logging.getLogger(__name__)
 
 
 class ClientService:
@@ -49,12 +53,28 @@ class ClientService:
         return await self.get_client(client_id)
         
     async def delete_client(self, client_id: str) -> bool:
-        """Soft delete a client."""
+        """Soft delete a client and cascade-delete their mem0 memories."""
         client = await self.get_client(client_id)
         if not client:
             return False
-            
-        return await self.client_repo.delete(client_id)
+
+        deleted = await self.client_repo.delete(client_id)
+
+        # Cascade: purge mem0 memories (fire-and-forget, must not fail the delete)
+        if deleted and settings.mem0_enabled:
+            try:
+                from app.services.memory_service import MemoryService
+
+                memory_service = MemoryService()
+                await memory_service.delete_all_for_client(client_id)
+            except Exception as e:
+                logger.warning(
+                    "Failed to delete mem0 memories for client %s: %s",
+                    client_id,
+                    e,
+                )
+
+        return deleted
         
     async def get_client_sessions(self, client_id: str) -> List[Dict[str, Any]]:
         """Get all sessions associated with a specific client."""
