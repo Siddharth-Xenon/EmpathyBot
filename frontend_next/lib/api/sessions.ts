@@ -63,5 +63,12 @@ export const sessionsService = {
         return fetchClient<ArtifactsResponse>(`/sessions/${sessionId}/artifacts${query}`, {
             method: 'GET',
         });
-    }
+    },
+
+    async updateSessionNotes(sessionId: string, notes: string | null): Promise<{ status: string }> {
+        return fetchClient<{ status: string }>(`/sessions/${sessionId}/notes`, {
+            method: 'PATCH',
+            body: JSON.stringify({ notes }),
+        });
+    },
 };

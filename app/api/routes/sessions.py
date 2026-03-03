@@ -122,6 +122,25 @@ async def update_segment(
         raise HTTPException(status_code=404, detail=str(e))
 
 
+class SessionNotesUpdate(BaseModel):
+    notes: Optional[str] = None
+
+
+@router.patch(
+    "/{session_id}/notes",
+    summary="Update therapist notes for a session",
+    description="Saves free-text therapist observations to the session record.",
+    responses={404: {"description": "Session not found."}},
+)
+async def update_session_notes(session_id: str, data: SessionNotesUpdate):
+    service = await _get_service()
+    try:
+        await service.update_session_notes(session_id, data.notes)
+        return {"status": "success"}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
 @router.post(
     "/{session_id}/upload-audio",
     summary="Upload audio and auto-transcribe",

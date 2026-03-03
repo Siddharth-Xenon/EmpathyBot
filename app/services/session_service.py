@@ -197,3 +197,10 @@ class SessionService:
                 session_id, artifact_type
             )
         return await self.artifact_repo.list_by_session(session_id)
+
+    async def update_session_notes(
+        self, session_id: str, notes: str | None
+    ) -> None:
+        found = await self.session_repo.update_notes(session_id, notes)
+        if not found:
+            raise ValueError(f"Session {session_id} not found")

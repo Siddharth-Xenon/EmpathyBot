@@ -106,7 +106,7 @@ class MemoryService:
         result = await self.client.add(
             messages=messages,
             user_id=client_id,
-            metadata={"session_id": session_id, "session_date": session_date},
+            metadata={"client_id": client_id, "session_id": session_id, "session_date": session_date},
             includes=THERAPY_MEMORY_INSTRUCTIONS,
             enable_graph=False,
         )

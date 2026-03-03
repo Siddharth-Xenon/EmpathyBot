@@ -60,6 +60,13 @@ class SessionRepository:
         )
         return result.modified_count > 0
 
+    async def update_notes(self, session_id: str, notes: str | None) -> bool:
+        result = await self.collection.update_one(
+            {"_id": ObjectId(session_id)},
+            {"$set": {"notes": notes, "updated_at": datetime.utcnow()}},
+        )
+        return result.matched_count > 0
+
     async def list_by_client(self, client_id: str, limit: int = 50) -> List[dict]:
         cursor = self.collection.find({"client_id": client_id}).sort("created_at", -1).limit(limit)
         results = []

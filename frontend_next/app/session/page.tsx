@@ -66,6 +66,9 @@ function SessionDetailInner() {
   const [templates, setTemplates] = useState<NoteTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [copyFeedback, setCopyFeedback] = useState(false);
+  const [notesText, setNotesText] = useState("");
+  const [notesSaving, setNotesSaving] = useState(false);
+  const [notesSaved, setNotesSaved] = useState(false);
   const [speakerFlipped, setSpeakerFlipped] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -180,6 +183,7 @@ function SessionDetailInner() {
 
         if (detailRes.status === "fulfilled") {
           setSession(detailRes.value.session);
+          setNotesText(detailRes.value.session?.notes ?? "");
         } else {
           setError("Failed to load session details.");
           return;
@@ -245,6 +249,20 @@ function SessionDetailInner() {
       console.error(`Failed to run ${feature}:`, e);
     } finally {
       setRunningFeature(null);
+    }
+  }
+
+  async function handleSaveNotes(text: string) {
+    if (!sessionId) return;
+    setNotesSaving(true);
+    try {
+      await sessionsService.updateSessionNotes(sessionId, text || null);
+      setNotesSaved(true);
+      setTimeout(() => setNotesSaved(false), 2000);
+    } catch (e) {
+      console.error("Failed to save notes:", e);
+    } finally {
+      setNotesSaving(false);
     }
   }
 
@@ -534,7 +552,7 @@ function SessionDetailInner() {
                   <TabButton active={activeTab === "transcript"} disabled={!hasTranscript} onClick={() => setActiveTab("transcript")}>
                     Transcript
                   </TabButton>
-                  <TabButton active={activeTab === "notes"} disabled={!documentationArtifact} onClick={() => setActiveTab("notes")}>
+                  <TabButton active={activeTab === "notes"} disabled={false} onClick={() => setActiveTab("notes")}>
                     Documentation
                   </TabButton>
                   <TabButton active={activeTab === "insights"} disabled={!analysisArtifact} onClick={() => setActiveTab("insights")}>
@@ -572,20 +590,17 @@ function SessionDetailInner() {
                 )}
 
                 {activeTab === "notes" && (
-                  documentationArtifact ? (
-                    <DocumentationView
-                      artifact={documentationArtifact}
-                      onSourceClick={handleSourceClick}
-                      onRegenerate={() => handleFeatureClick("documentation", true)}
-                      isRegenerating={runningFeature === "documentation"}
-                    />
-                  ) : (
-                    <EmptyState
-                      icon="description"
-                      title="No Documentation"
-                      description="Run the Documentation feature to generate SOAP/DAP notes from the transcript."
-                    />
-                  )
+                  <DocumentationView
+                    artifact={documentationArtifact ?? null}
+                    onSourceClick={handleSourceClick}
+                    onRegenerate={() => handleFeatureClick("documentation", true)}
+                    isRegenerating={runningFeature === "documentation"}
+                    notesText={notesText}
+                    onNotesChange={setNotesText}
+                    onSaveNotes={handleSaveNotes}
+                    notesSaving={notesSaving}
+                    notesSaved={notesSaved}
+                  />
                 )}
 
                 {activeTab === "insights" && (
@@ -856,104 +871,177 @@ function DocumentationView({
   artifact,
   onSourceClick,
   onRegenerate,
-  isRegenerating
+  isRegenerating,
+  notesText,
+  onNotesChange,
+  onSaveNotes,
+  notesSaving,
+  notesSaved,
 }: {
-  artifact: Artifact;
+  artifact: Artifact | null;
   onSourceClick?: (segmentId: string) => void;
   onRegenerate?: () => void;
   isRegenerating?: boolean;
+  notesText: string;
+  onNotesChange: (v: string) => void;
+  onSaveNotes: (v: string) => void;
+  notesSaving: boolean;
+  notesSaved: boolean;
 }) {
-  const content = artifact.content;
-  const sections = content.content;
-  const docFormat = content.document_format || "Document";
+  const content = artifact?.content;
+  const sections = content?.content;
+  const docFormat = content?.document_format || "Document";
 
   return (
     <div className="p-8 space-y-8">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="material-symbols-outlined text-sage-text text-[22px]">description</span>
-          <h3 className="text-lg font-medium text-stone-800">{docFormat} Notes</h3>
-        </div>
-        <div className="flex items-center gap-3">
-          {onRegenerate && (
-            <button
-              onClick={onRegenerate}
-              disabled={isRegenerating}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${isRegenerating
-                ? "bg-stone-50 text-stone-400 cursor-wait"
-                : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-800"
-                }`}
-            >
-              {isRegenerating ? (
-                <>
-                  <div className="size-3 border-2 border-stone-200 border-t-stone-400 rounded-full animate-spin"></div>
-                  Generating...
-                </>
-              ) : (
-                <>
-                  <span className="material-symbols-outlined text-[14px]">refresh</span>
-                  Regenerate
-                </>
-              )}
-            </button>
-          )}
-          <span className="text-[10px] text-stone-300 font-light hidden sm:inline-block">
-            Generated {formatRelative(artifact.created_at)}
-          </span>
-        </div>
-      </div>
 
-      {content.risk_flags && content.risk_flags.risk_detected && (
-        <div className="bg-red-50 border border-red-100 rounded-xl p-4 flex items-start gap-3">
-          <span className="material-symbols-outlined text-red-500 text-[20px] mt-0.5">warning</span>
+      {/* ── AI-Generated Documentation ── */}
+      {artifact ? (
+        <>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span className="material-symbols-outlined text-sage-text text-[22px]">description</span>
+              <h3 className="text-lg font-medium text-stone-800">{docFormat} Notes</h3>
+            </div>
+            <div className="flex items-center gap-3">
+              {onRegenerate && (
+                <button
+                  onClick={onRegenerate}
+                  disabled={isRegenerating}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${isRegenerating
+                      ? "bg-stone-50 text-stone-400 cursor-wait"
+                      : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-800"
+                    }`}
+                >
+                  {isRegenerating ? (
+                    <>
+                      <div className="size-3 border-2 border-stone-200 border-t-stone-400 rounded-full animate-spin"></div>
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-[14px]">refresh</span>
+                      Regenerate
+                    </>
+                  )}
+                </button>
+              )}
+              <span className="text-[10px] text-stone-300 font-light hidden sm:inline-block">
+                Generated {formatRelative(artifact.created_at)}
+              </span>
+            </div>
+          </div>
+
+          {content?.risk_flags && content.risk_flags.risk_detected && (
+            <div className="bg-red-50 border border-red-100 rounded-xl p-4 flex items-start gap-3">
+              <span className="material-symbols-outlined text-red-500 text-[20px] mt-0.5">warning</span>
+              <div>
+                <p className="text-sm font-medium text-red-800">Risk Flags Detected</p>
+                <p className="text-xs text-red-600 font-light mt-1">{content.risk_flags.explanation}</p>
+              </div>
+            </div>
+          )}
+
+          {sections && sections.length > 0 ? (
+            <div className="space-y-6">
+              {sections.map((section, i) => (
+                <div key={i} className="bg-stone-50/50 rounded-xl p-6 border border-stone-100/50">
+                  <h4 className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3">{section.section_name}</h4>
+                  <div className="text-sm text-stone-700 leading-relaxed font-light space-y-2">
+                    {!section.content_blocks ? (
+                      <p className="text-stone-400 italic">No content generated for this section.</p>
+                    ) : typeof section.content_blocks === "string" ? (
+                      <p className="whitespace-pre-wrap">{section.content_blocks}</p>
+                    ) : Array.isArray(section.content_blocks) ? (
+                      section.content_blocks.map((block: any, j: number) => {
+                        if (typeof block === "string") {
+                          return <p key={j} className="whitespace-pre-wrap">{block}</p>;
+                        }
+                        return (
+                          <span key={j} className="whitespace-pre-wrap leading-relaxed block w-full mb-2">
+                            {block.text}
+                            {block.source_line_ids && Object.keys(block.source_line_ids).length > 0 && (
+                              <SourceTag sources={block.source_line_ids} onNavigate={onSourceClick ? onSourceClick : () => { }} />
+                            )}
+                          </span>
+                        );
+                      })
+                    ) : (
+                      <p className="text-stone-400 italic">Unable to display content.</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-stone-400 font-light">No documentation content found.</p>
+          )}
+
+          {content?.metadata && (
+            <div className="flex items-center gap-3 text-[10px] text-stone-300 pt-4 border-t border-stone-100">
+              <span className="material-symbols-outlined text-[14px]">smart_toy</span>
+              Generated by {content.metadata.model_used}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="flex flex-col items-center justify-center py-12 text-center gap-4">
+          <div className="size-12 bg-stone-50 border border-stone-100 rounded-xl flex items-center justify-center">
+            <span className="material-symbols-outlined text-stone-300 text-2xl font-light">description</span>
+          </div>
           <div>
-            <p className="text-sm font-medium text-red-800">Risk Flags Detected</p>
-            <p className="text-xs text-red-600 font-light mt-1">{content.risk_flags.explanation}</p>
+            <p className="text-sm font-medium text-stone-600">No Documentation Yet</p>
+            <p className="text-xs text-stone-400 font-light mt-1">Run the Documentation feature to generate SOAP/DAP notes from the transcript.</p>
           </div>
         </div>
       )}
 
-      {sections && sections.length > 0 ? (
-        <div className="space-y-6">
-          {sections.map((section, i) => (
-            <div key={i} className="bg-stone-50/50 rounded-xl p-6 border border-stone-100/50">
-              <h4 className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3">{section.section_name}</h4>
-              <div className="text-sm text-stone-700 leading-relaxed font-light space-y-2">
-                {!section.content_blocks ? (
-                  <p className="text-stone-400 italic">No content generated for this section.</p>
-                ) : typeof section.content_blocks === "string" ? (
-                  <p className="whitespace-pre-wrap">{section.content_blocks}</p>
-                ) : Array.isArray(section.content_blocks) ? (
-                  section.content_blocks.map((block: any, j: number) => {
-                    if (typeof block === "string") {
-                      return <p key={j} className="whitespace-pre-wrap">{block}</p>;
-                    }
-                    return (
-                      <span key={j} className="whitespace-pre-wrap leading-relaxed block w-full mb-2">
-                        {block.text}
-                        {block.source_line_ids && Object.keys(block.source_line_ids).length > 0 && (
-                          <SourceTag sources={block.source_line_ids} onNavigate={onSourceClick ? onSourceClick : () => { }} />
-                        )}
-                      </span>
-                    );
-                  })
-                ) : (
-                  <p className="text-stone-400 italic">Unable to display content.</p>
-                )}
-              </div>
-            </div>
-          ))}
+      {/* ── Therapist Notes ── */}
+      <div className="border-t border-stone-100 pt-6">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-stone-400 text-[18px]">edit_note</span>
+            <h4 className="text-xs font-bold text-stone-400 uppercase tracking-widest">Therapist Notes</h4>
+          </div>
+          <button
+            onClick={() => onSaveNotes(notesText)}
+            disabled={notesSaving || notesSaved}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${notesSaved
+                ? "bg-sage-light text-sage-text cursor-default"
+                : notesSaving
+                  ? "bg-stone-50 text-stone-400 cursor-wait"
+                  : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-800"
+              }`}
+          >
+            {notesSaved ? (
+              <>
+                <span className="material-symbols-outlined text-[14px]">check_circle</span>
+                Saved
+              </>
+            ) : notesSaving ? (
+              <>
+                <div className="size-3 border-2 border-stone-200 border-t-stone-400 rounded-full animate-spin"></div>
+                Saving…
+              </>
+            ) : (
+              <>
+                <span className="material-symbols-outlined text-[14px]">save</span>
+                Save
+              </>
+            )}
+          </button>
         </div>
-      ) : (
-        <p className="text-sm text-stone-400 font-light">No documentation content found.</p>
-      )}
-
-      {content.metadata && (
-        <div className="flex items-center gap-3 text-[10px] text-stone-300 pt-4 border-t border-stone-100">
-          <span className="material-symbols-outlined text-[14px]">smart_toy</span>
-          Generated by {content.metadata.model_used}
-        </div>
-      )}
+        <textarea
+          id="therapist-notes"
+          value={notesText}
+          onChange={(e) => onNotesChange(e.target.value)}
+          onBlur={(e) => onSaveNotes(e.target.value)}
+          placeholder="Write your own observations, clinical impressions, or follow-up reminders here…"
+          rows={6}
+          className="w-full text-sm text-stone-700 leading-relaxed font-light bg-stone-50/50 border border-stone-100 rounded-xl px-4 py-3 resize-none focus:outline-none focus:border-stone-300 focus:ring-1 focus:ring-stone-200 focus:bg-white transition-all placeholder:text-stone-300"
+        />
+        <p className="text-[10px] text-stone-300 mt-2">Auto-saves when you click away.</p>
+      </div>
     </div>
   );
 }
