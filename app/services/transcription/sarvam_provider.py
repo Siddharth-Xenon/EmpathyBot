@@ -1,11 +1,16 @@
 import os
 import json
+import logging
 import tempfile
+import time
 import urllib.parse
 from typing import List
+import httpx
 from google.cloud import storage
 from sarvamai import SarvamAI
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 from app.services.transcription.base import TranscriptionProvider
 from app.models.transcription import TranscriptSegment
 
@@ -45,9 +50,23 @@ class SarvamProvider(TranscriptionProvider):
                 num_speakers=2,
             )
 
-            job.upload_files(file_paths=[target_path])
+            # Retry upload with increased timeout for slow networks
+            for attempt in range(3):
+                try:
+                    job.upload_files(file_paths=[target_path], timeout=300.0)
+                    break
+                except (httpx.ReadTimeout, httpx.ConnectTimeout):
+                    if attempt == 2:
+                        raise
+                    wait_secs = 5 * (attempt + 1)
+                    logger.warning(
+                        "Sarvam upload attempt %d timed out, retrying in %ds...",
+                        attempt + 1, wait_secs,
+                    )
+                    time.sleep(wait_secs)
+
             job.start()
-            job.wait_until_complete()
+            job.wait_until_complete(timeout=900)
 
             file_results = job.get_file_results()
 
