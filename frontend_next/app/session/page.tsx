@@ -14,6 +14,8 @@ import {
   TranscriptSegment,
   NoteTemplate,
 } from "../../lib/api";
+import { clientsService } from "../../lib/api/clients";
+import type { Client } from "../../lib/types/api";
 
 type TabKey = "transcript" | "notes" | "insights";
 
@@ -73,6 +75,7 @@ function SessionDetailInner() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [clientRiskFlags, setClientRiskFlags] = useState<string[]>([]);
   const [isEditingTime, setIsEditingTime] = useState(false);
   const [editMin, setEditMin] = useState("");
   const [editSec, setEditSec] = useState("");
@@ -213,6 +216,14 @@ function SessionDetailInner() {
 
     load();
   }, [sessionId]);
+
+  // Fetch client risk flags when session loads
+  useEffect(() => {
+    if (!session?.client_id) return;
+    clientsService.fetchClientDetails(session.client_id)
+      .then((c: Client) => setClientRiskFlags(c.risk_flags || []))
+      .catch(() => {});
+  }, [session?.client_id]);
 
   const hasTranscript = transcription && transcription.transcript && transcription.transcript.length > 0;
   const documentationArtifact = artifacts.find(a => a.artifact_type === "documentation");
@@ -365,6 +376,21 @@ function SessionDetailInner() {
     <div className="bg-warm-white font-sans text-stone-700 antialiased min-h-screen flex flex-col">
       <Header />
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-8 py-10">
+        {/* Risk Flag Banner */}
+        {clientRiskFlags.length > 0 && (
+          <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl px-6 py-4 flex items-start gap-3">
+            <span className="material-symbols-outlined text-amber-600 text-[24px] mt-0.5 shrink-0">warning</span>
+            <div>
+              <p className="text-sm font-semibold text-amber-800">Known Risk History</p>
+              <p className="text-sm text-amber-700 mt-0.5">
+                This client has a documented history of: {clientRiskFlags.map(f => {
+                  const labels: Record<string, string> = { SI: "Suicidal Ideation", SH: "Self-Harm", abuse_history: "Abuse History", substance_use: "Substance Use" };
+                  return labels[f] || f;
+                }).join(", ")}
+              </p>
+            </div>
+          </div>
+        )}
         {/* Breadcrumb + Session Header */}
         <div className="mb-10 space-y-6">
           <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-medium text-stone-400">

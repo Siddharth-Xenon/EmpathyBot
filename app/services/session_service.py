@@ -167,6 +167,17 @@ class SessionService:
             "session_date": str(session.get("session_date", "")),
         }
 
+        # Inject client clinical context for context-aware AI features
+        if session.get("client_id"):
+            client = await self.client_repo.get_by_id(session["client_id"])
+            if client:
+                session_metadata["client_context"] = {
+                    "diagnosis": client.get("diagnosis", []),
+                    "treatment_modality": client.get("treatment_modality"),
+                    "pronouns": client.get("pronouns"),
+                    "risk_flags": client.get("risk_flags", []),
+                }
+
         if template_id:
             db = self.session_repo.collection.database
             template = await db["templates"].find_one({"_id": ObjectId(template_id)})

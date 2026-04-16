@@ -40,8 +40,8 @@ class ClientService:
         
     async def update_client(self, client_id: str, data: ClientUpdate) -> Optional[Dict[str, Any]]:
         """Update client fields and return the updated record."""
-        # Only include fields that were explicitly set
-        update_data = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
+        # Only include fields that were explicitly set (exclude_unset handles partial updates)
+        update_data = data.model_dump(exclude_unset=True)
         
         if not update_data:
             return await self.get_client(client_id)

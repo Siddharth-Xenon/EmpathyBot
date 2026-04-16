@@ -38,6 +38,7 @@ export interface SessionCreateRequest {
 export interface Session {
     _id: string;
     client_name: string;
+    client_id?: string;
     status: string;
     session_date?: string;
     notes?: string;
@@ -146,6 +147,18 @@ export interface DeleteResponse {
     status: string;
 }
 
+export interface Medication {
+    name: string;
+    dosage?: string;
+    notes?: string;
+}
+
+export interface EmergencyContact {
+    name: string;
+    phone: string;
+    relationship?: string;
+}
+
 export interface Client {
     id: string;
     name: string;
@@ -155,6 +168,16 @@ export interface Client {
     status: string;
     created_at?: string;
     updated_at?: string;
+    gender?: string;
+    pronouns?: string;
+    diagnosis?: string[];
+    treatment_modality?: string;
+    medications?: Medication[];
+    risk_flags?: string[];
+    emergency_contact?: EmergencyContact;
+    referral_source?: string;
+    insurance_reference?: string;
+    intake_notes?: string;
 }
 
 export interface ClientCreateRequest {
@@ -162,6 +185,16 @@ export interface ClientCreateRequest {
     phone: string;
     email?: string;
     date_of_birth?: string;
+    gender?: string;
+    pronouns?: string;
+    diagnosis?: string[];
+    treatment_modality?: string;
+    medications?: Medication[];
+    risk_flags?: string[];
+    emergency_contact?: EmergencyContact;
+    referral_source?: string;
+    insurance_reference?: string;
+    intake_notes?: string;
 }
 
 export interface ClientUpdateRequest {
@@ -169,4 +202,14 @@ export interface ClientUpdateRequest {
     phone?: string;
     email?: string;
     date_of_birth?: string;
+    gender?: string;
+    pronouns?: string;
+    diagnosis?: string[];
+    treatment_modality?: string;
+    medications?: Medication[];
+    risk_flags?: string[];
+    emergency_contact?: EmergencyContact;
+    referral_source?: string;
+    insurance_reference?: string;
+    intake_notes?: string;
 }

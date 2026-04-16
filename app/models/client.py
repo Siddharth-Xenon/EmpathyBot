@@ -1,7 +1,21 @@
 from datetime import date, datetime
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, EmailStr, Field
+
+
+class Medication(BaseModel):
+    """A single medication entry on a client's profile."""
+    name: str = Field(..., description="Medication name")
+    dosage: Optional[str] = Field(None, description="Dosage (e.g., '10mg daily')")
+    notes: Optional[str] = Field(None, description="Additional notes")
+
+
+class EmergencyContact(BaseModel):
+    """Emergency contact information for a client."""
+    name: str = Field(..., description="Contact person's name")
+    phone: str = Field(..., description="Contact phone number")
+    relationship: Optional[str] = Field(None, description="Relationship to client")
 
 
 class ClientCreate(BaseModel):
@@ -10,6 +24,16 @@ class ClientCreate(BaseModel):
     phone: str = Field(..., description="Primary contact phone number")
     email: Optional[EmailStr] = Field(None, description="Optional email address")
     date_of_birth: Optional[date] = Field(None, description="Optional date of birth")
+    gender: Optional[str] = Field(None, description="Gender identity")
+    pronouns: Optional[str] = Field(None, description="Preferred pronouns (e.g., she/her)")
+    diagnosis: Optional[List[str]] = Field(None, description="Diagnosis codes or labels")
+    treatment_modality: Optional[str] = Field(None, description="Treatment approach (e.g., CBT, DBT)")
+    medications: Optional[List[Medication]] = Field(None, description="Current medications")
+    risk_flags: Optional[List[str]] = Field(None, description="Risk indicators: SI, SH, abuse_history, substance_use")
+    emergency_contact: Optional[EmergencyContact] = Field(None, description="Emergency contact info")
+    referral_source: Optional[str] = Field(None, description="Referral source")
+    insurance_reference: Optional[str] = Field(None, description="Insurance or billing reference")
+    intake_notes: Optional[str] = Field(None, description="Free-form intake notes")
 
 
 class ClientUpdate(BaseModel):
@@ -19,6 +43,16 @@ class ClientUpdate(BaseModel):
     email: Optional[EmailStr] = Field(None, description="Optional email address")
     date_of_birth: Optional[date] = Field(None, description="Optional date of birth")
     status: Optional[str] = Field(None, description="Client status (active/inactive)")
+    gender: Optional[str] = Field(None, description="Gender identity")
+    pronouns: Optional[str] = Field(None, description="Preferred pronouns")
+    diagnosis: Optional[List[str]] = Field(None, description="Diagnosis codes or labels")
+    treatment_modality: Optional[str] = Field(None, description="Treatment approach")
+    medications: Optional[List[Medication]] = Field(None, description="Current medications")
+    risk_flags: Optional[List[str]] = Field(None, description="Risk indicators")
+    emergency_contact: Optional[EmergencyContact] = Field(None, description="Emergency contact info")
+    referral_source: Optional[str] = Field(None, description="Referral source")
+    insurance_reference: Optional[str] = Field(None, description="Insurance or billing reference")
+    intake_notes: Optional[str] = Field(None, description="Free-form intake notes")
 
 
 class ClientInDB(BaseModel):
@@ -31,6 +65,16 @@ class ClientInDB(BaseModel):
     status: str = Field(default="active", description="Status of the client")
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
+    gender: Optional[str] = None
+    pronouns: Optional[str] = None
+    diagnosis: Optional[List[str]] = None
+    treatment_modality: Optional[str] = None
+    medications: Optional[List[Medication]] = None
+    risk_flags: Optional[List[str]] = None
+    emergency_contact: Optional[EmergencyContact] = None
+    referral_source: Optional[str] = None
+    insurance_reference: Optional[str] = None
+    intake_notes: Optional[str] = None
 
     model_config = {
         "populate_by_name": True,
@@ -48,7 +92,17 @@ class ClientResponse(BaseModel):
     status: str = Field(..., description="Status of the client (active/inactive)")
     created_at: datetime = Field(..., description="When the client was created")
     updated_at: datetime = Field(..., description="When the client was last updated")
-    
+    gender: Optional[str] = Field(None, description="Gender identity")
+    pronouns: Optional[str] = Field(None, description="Preferred pronouns")
+    diagnosis: Optional[List[str]] = Field(None, description="Diagnosis codes or labels")
+    treatment_modality: Optional[str] = Field(None, description="Treatment approach")
+    medications: Optional[List[Medication]] = Field(None, description="Current medications")
+    risk_flags: Optional[List[str]] = Field(None, description="Risk indicators")
+    emergency_contact: Optional[EmergencyContact] = Field(None, description="Emergency contact info")
+    referral_source: Optional[str] = Field(None, description="Referral source")
+    insurance_reference: Optional[str] = Field(None, description="Insurance or billing reference")
+    intake_notes: Optional[str] = Field(None, description="Free-form intake notes")
+
     model_config = {
         "populate_by_name": True,
         "arbitrary_types_allowed": True

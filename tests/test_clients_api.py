@@ -113,3 +113,66 @@ async def test_session_client_relationship(async_client: AsyncClient):
     
     found = any(s.get("id", s.get("_id")) == session_id for s in sessions_list)
     assert found
+
+
+@pytest.mark.asyncio
+async def test_expanded_fields_roundtrip(async_client: AsyncClient):
+    """Test that new clinical fields round-trip correctly through create and get."""
+    payload = {
+        "name": "Clinical Test",
+        "phone": "555-7777",
+        "gender": "female",
+        "pronouns": "she/her",
+        "diagnosis": ["F41.1 - GAD", "F33.1 - MDD Recurrent"],
+        "treatment_modality": "CBT",
+        "medications": [
+            {"name": "Escitalopram", "dosage": "10mg", "notes": "Morning"},
+        ],
+        "risk_flags": ["SI"],
+        "emergency_contact": {"name": "Dr. Sharma", "phone": "555-0001", "relationship": "Psychiatrist"},
+        "referral_source": "Self-referred",
+        "insurance_reference": "POL-12345",
+        "intake_notes": "Initial intake notes here.",
+    }
+    resp = await async_client.post("/clients/", json=payload)
+    assert resp.status_code == 201
+    data = resp.json()
+
+    assert data["pronouns"] == "she/her"
+    assert data["diagnosis"] == ["F41.1 - GAD", "F33.1 - MDD Recurrent"]
+    assert data["treatment_modality"] == "CBT"
+    assert data["risk_flags"] == ["SI"]
+    assert data["medications"][0]["name"] == "Escitalopram"
+    assert data["emergency_contact"]["name"] == "Dr. Sharma"
+    assert data["referral_source"] == "Self-referred"
+    assert data["intake_notes"] == "Initial intake notes here."
+
+    # Verify GET returns the same
+    get_resp = await async_client.get(f"/clients/{data['id']}")
+    assert get_resp.status_code == 200
+    get_data = get_resp.json()
+    assert get_data["diagnosis"] == payload["diagnosis"]
+    assert get_data["risk_flags"] == ["SI"]
+
+
+@pytest.mark.asyncio
+async def test_partial_update_expanded_fields(async_client: AsyncClient):
+    """Test partial update: only update diagnosis, verify other new fields stay null."""
+    resp = await async_client.post("/clients/", json={"name": "Partial Tester", "phone": "555-8888"})
+    assert resp.status_code == 201
+    client_id = resp.json()["id"]
+
+    # Initially all new fields should be null
+    get_data = (await async_client.get(f"/clients/{client_id}")).json()
+    assert get_data["diagnosis"] is None
+    assert get_data["risk_flags"] is None
+
+    # Partial update: add diagnosis only
+    update_resp = await async_client.put(
+        f"/clients/{client_id}",
+        json={"diagnosis": ["F41.1 - GAD"]}
+    )
+    assert update_resp.status_code == 200
+    updated = update_resp.json()
+    assert updated["diagnosis"] == ["F41.1 - GAD"]
+    assert updated["risk_flags"] is None  # Untouched

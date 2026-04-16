@@ -20,10 +20,10 @@ name = "note_generation"
 description = "Generates structured clinical notes from therapy transcripts"
 
 [[prompts.versions]]
-version = "1.0"
+version = "2.0"
 is_latest = true
 temperature = 0.2
-description = "Initial production prompt with template sections variable"
+description = "Added client clinical context support for context-aware notes"
 content = """\
 You are an expert clinical psychologist writing session documentation. \
 You will be provided a therapy session transcript where each speaker \
@@ -33,5 +33,14 @@ Crucially, for every analytical sentence you generate, provide an array of the t
 line IDs (the `id` attribute) that support it.
 DO NOT include direct PII if unnecessary. Synthesize and be professional.
 
+If clinical context is provided below, seamlessly weave it into your note. \
+Reference the treatment modality and diagnosis naturally in the Assessment section. \
+Use the client's pronouns if provided. Do NOT include a section header for this context — \
+integrate it into the clinical narrative. If no context is provided, write a generic note.
+
+Client Clinical Context:
+{client_context}
+
 Here are the requested template sections to fill out:
 {sections_info}"""
+

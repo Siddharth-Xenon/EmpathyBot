@@ -6,8 +6,16 @@ import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { clientsService } from "../../../lib/api/clients";
 import { sessionsService } from "../../../lib/api/sessions";
-import type { Client, Session, SessionCreateRequest } from "../../../lib/types/api";
+import type { Client, Session, SessionCreateRequest, ClientCreateRequest } from "../../../lib/types/api";
 import { SessionForm } from "../../components/clients/SessionForm";
+import { ClientForm } from "../../components/clients/ClientForm";
+
+const RISK_FLAG_LABELS: Record<string, { label: string; color: string }> = {
+    SI: { label: "Suicidal Ideation", color: "bg-red-50 text-red-700 border-red-200" },
+    SH: { label: "Self-Harm", color: "bg-orange-50 text-orange-700 border-orange-200" },
+    abuse_history: { label: "Abuse History", color: "bg-amber-50 text-amber-700 border-amber-200" },
+    substance_use: { label: "Substance Use", color: "bg-yellow-50 text-yellow-700 border-yellow-200" },
+};
 
 export default function ClientProfilePage({ params }: { params: Promise<{ id: string }> }) {
     const router = useRouter();
@@ -20,6 +28,8 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
     const [error, setError] = useState<string | null>(null);
     const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
     const [isCreatingSession, setIsCreatingSession] = useState(false);
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [isUpdating, setIsUpdating] = useState(false);
 
     useEffect(() => {
         async function loadClientData() {
@@ -27,7 +37,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                 setIsLoading(true);
                 const [clientData, sessionsData] = await Promise.all([
                     clientsService.fetchClientDetails(clientId),
-                    clientsService.fetchClientSessions(clientId).catch(() => []) // Fallback in case they have no sessions
+                    clientsService.fetchClientSessions(clientId).catch(() => [])
                 ]);
                 setClient(clientData);
                 setSessions(sessionsData);
@@ -37,7 +47,6 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                 setIsLoading(false);
             }
         }
-
         loadClientData();
     }, [clientId]);
 
@@ -53,6 +62,21 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
             throw error;
         } finally {
             setIsCreatingSession(false);
+        }
+    };
+
+    const handleUpdateClient = async (data: ClientCreateRequest) => {
+        setIsUpdating(true);
+        try {
+            await clientsService.updateClient(clientId, data);
+            const updated = await clientsService.fetchClientDetails(clientId);
+            setClient(updated);
+            setIsEditModalOpen(false);
+        } catch (error) {
+            console.error("Failed to update client:", error);
+            throw error;
+        } finally {
+            setIsUpdating(false);
         }
     };
 
@@ -80,8 +104,23 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
         );
     }
 
+    const hasRiskFlags = client.risk_flags && client.risk_flags.length > 0;
+
     return (
         <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 md:px-10 py-8 md:py-12 flex flex-col gap-8">
+            {/* Risk Flag Banner */}
+            {hasRiskFlags && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl px-6 py-4 flex items-start gap-3">
+                    <span className="material-symbols-outlined text-amber-600 text-[24px] mt-0.5 shrink-0">warning</span>
+                    <div>
+                        <p className="text-sm font-semibold text-amber-800">Documented Risk History</p>
+                        <p className="text-sm text-amber-700 mt-0.5">
+                            {client.risk_flags!.map(f => RISK_FLAG_LABELS[f]?.label || f).join(", ")}
+                        </p>
+                    </div>
+                </div>
+            )}
+
             {/* Header / Breadcrumbs */}
             <div className="flex items-center gap-4">
                 <Link href="/" className="p-2 rounded-xl bg-white text-stone-400 hover:text-stone-700 hover:shadow-subtle transition-all flex items-center justify-center">
@@ -105,7 +144,8 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                             <div className="size-24 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center text-3xl font-light mb-6 shadow-sm">
                                 {client.name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()}
                             </div>
-                            <h1 className="text-3xl font-light text-stone-800 tracking-tight mb-3">{client.name}</h1>
+                            <h1 className="text-3xl font-light text-stone-800 tracking-tight mb-2">{client.name}</h1>
+                            {client.pronouns && <p className="text-xs text-stone-400 mb-3">{client.pronouns}</p>}
                             <span className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-medium uppercase tracking-widest ${client.status === 'active'
                                 ? 'bg-sage-light text-sage-text'
                                 : 'bg-sand-light text-sand-text'
@@ -114,44 +154,103 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                             </span>
                         </div>
 
-                        <div className="space-y-6">
+                        {/* Contact Details */}
+                        <div className="space-y-6 mb-8">
                             <h3 className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-4">Contact Details</h3>
-
-                            <div className="flex items-center gap-4 text-stone-600">
-                                <div className="size-10 rounded-full bg-stone-50 flex items-center justify-center text-stone-400">
-                                    <span className="material-symbols-outlined text-[20px] font-light">phone</span>
-                                </div>
-                                <div className="flex flex-col">
-                                    <span className="text-xs text-stone-400 font-medium mb-0.5">Phone</span>
-                                    <span className="font-light">{client.phone}</span>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-4 text-stone-600">
-                                <div className="size-10 rounded-full bg-stone-50 flex items-center justify-center text-stone-400">
-                                    <span className="material-symbols-outlined text-[20px] font-light">mail</span>
-                                </div>
-                                <div className="flex flex-col">
-                                    <span className="text-xs text-stone-400 font-medium mb-0.5">Email</span>
-                                    <span className="font-light">{client.email || <span className="text-stone-300 italic">Not provided</span>}</span>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-4 text-stone-600">
-                                <div className="size-10 rounded-full bg-stone-50 flex items-center justify-center text-stone-400">
-                                    <span className="material-symbols-outlined text-[20px] font-light">cake</span>
-                                </div>
-                                <div className="flex flex-col">
-                                    <span className="text-xs text-stone-400 font-medium mb-0.5">Date of Birth</span>
-                                    <span className="font-light">{client.date_of_birth ? format(parseISO(client.date_of_birth), 'MMMM d, yyyy') : <span className="text-stone-300 italic">Not provided</span>}</span>
-                                </div>
-                            </div>
+                            <ProfileField icon="phone" label="Phone" value={client.phone} />
+                            <ProfileField icon="mail" label="Email" value={client.email} />
+                            <ProfileField icon="cake" label="Date of Birth" value={client.date_of_birth ? format(parseISO(client.date_of_birth), 'MMMM d, yyyy') : undefined} />
+                            {client.gender && <ProfileField icon="wc" label="Gender" value={client.gender.replace('_', '-')} />}
                         </div>
 
-                        <div className="mt-10 pt-8 border-t border-stone-100 flex items-center justify-between opacity-50">
+                        {/* Clinical Profile */}
+                        {(client.diagnosis?.length || client.treatment_modality) && (
+                            <div className="space-y-4 pt-6 border-t border-stone-100 mb-8">
+                                <h3 className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-4">Clinical Profile</h3>
+                                {client.diagnosis && client.diagnosis.length > 0 && (
+                                    <div className="mb-3">
+                                        <span className="text-xs text-stone-400 font-medium block mb-2">Diagnosis</span>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {client.diagnosis.map((d, i) => (
+                                                <span key={i} className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium border border-blue-100">{d}</span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                {client.treatment_modality && (
+                                    <ProfileField icon="psychology" label="Treatment" value={client.treatment_modality} />
+                                )}
+                            </div>
+                        )}
+
+                        {/* Medications */}
+                        {client.medications && client.medications.length > 0 && (
+                            <div className="space-y-3 pt-6 border-t border-stone-100 mb-8">
+                                <h3 className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-3">Medications</h3>
+                                {client.medications.map((med, i) => (
+                                    <div key={i} className="flex items-center gap-3 text-sm">
+                                        <span className="material-symbols-outlined text-[16px] text-stone-300">medication</span>
+                                        <span className="text-stone-700 font-medium">{med.name}</span>
+                                        {med.dosage && <span className="text-stone-400 text-xs">({med.dosage})</span>}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {/* Risk Flags */}
+                        {hasRiskFlags && (
+                            <div className="space-y-3 pt-6 border-t border-stone-100 mb-8">
+                                <h3 className="text-xs font-semibold uppercase tracking-widest text-amber-600 mb-3">Risk Flags</h3>
+                                <div className="flex flex-wrap gap-2">
+                                    {client.risk_flags!.map(flag => {
+                                        const meta = RISK_FLAG_LABELS[flag] || { label: flag, color: "bg-stone-100 text-stone-600 border-stone-200" };
+                                        return (
+                                            <span key={flag} className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border ${meta.color}`}>
+                                                <span className="material-symbols-outlined text-[14px]">warning</span>
+                                                {meta.label}
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Emergency Contact */}
+                        {client.emergency_contact && client.emergency_contact.name && (
+                            <div className="space-y-3 pt-6 border-t border-stone-100 mb-8">
+                                <h3 className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-3">Emergency Contact</h3>
+                                <div className="bg-stone-50 rounded-xl p-4 space-y-1.5">
+                                    <p className="text-sm font-medium text-stone-700">{client.emergency_contact.name}</p>
+                                    <p className="text-xs text-stone-500">{client.emergency_contact.phone}</p>
+                                    {client.emergency_contact.relationship && (
+                                        <p className="text-xs text-stone-400 italic">{client.emergency_contact.relationship}</p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Admin fields */}
+                        {(client.referral_source || client.insurance_reference) && (
+                            <div className="space-y-4 pt-6 border-t border-stone-100 mb-6">
+                                <h3 className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-3">Administrative</h3>
+                                {client.referral_source && <ProfileField icon="link" label="Referral" value={client.referral_source} />}
+                                {client.insurance_reference && <ProfileField icon="receipt_long" label="Insurance" value={client.insurance_reference} />}
+                            </div>
+                        )}
+
+                        {/* Intake Notes */}
+                        {client.intake_notes && (
+                            <div className="pt-6 border-t border-stone-100 mb-6">
+                                <h3 className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-3">Intake Notes</h3>
+                                <p className="text-sm text-stone-600 leading-relaxed font-light">{client.intake_notes}</p>
+                            </div>
+                        )}
+
+                        <div className="mt-6 pt-6 border-t border-stone-100 flex items-center justify-between">
                             <p className="text-[10px] text-stone-400 uppercase tracking-widest">Added {client.created_at ? format(parseISO(client.created_at), 'MMM yyyy') : ''}</p>
-                            <button className="p-2 text-stone-400 hover:text-stone-600 transition-colors rounded-lg hover:bg-stone-50">
+                            <button onClick={() => setIsEditModalOpen(true)} className="p-2 text-stone-400 hover:text-stone-600 transition-colors rounded-lg hover:bg-stone-50 flex items-center gap-1.5 text-xs font-medium">
                                 <span className="material-symbols-outlined text-[18px]">edit</span>
+                                Edit
                             </button>
                         </div>
                     </div>
@@ -183,13 +282,11 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                             </div>
                         ) : (
                             <div className="relative pl-6 md:pl-8 border-l border-stone-100 space-y-12">
-                                {sessions.map((session, index) => (
+                                {sessions.map((session) => (
                                     <div key={session._id} className="relative">
-                                        {/* Timeline Dot */}
                                         <div className="absolute -left-[30px] md:-left-[38px] top-1 rounded-full p-1 bg-white border border-stone-100 shadow-sm">
                                             <div className={`size-3 rounded-full ${session.status === 'completed' ? 'bg-blue-300' : session.status === 'transcribed' ? 'bg-sage-green' : 'bg-stone-300'}`}></div>
                                         </div>
-
                                         <div className="bg-stone-50 hover:bg-white rounded-2xl p-6 transition-all duration-300 border border-transparent hover:border-stone-100 hover:shadow-subtle group">
                                             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 mb-4">
                                                 <div>
@@ -216,12 +313,11 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                                                     className="inline-flex items-center gap-2 px-4 py-2 bg-white lg:bg-transparent border lg:border-none border-stone-200 text-sm font-medium text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100 transition-colors shrink-0"
                                                 >
                                                     {session.status === 'completed' ? 'View Details' : 'Open Workspace'}
-                                                    <span className={`material-symbols-outlined text-[16px] font-light group-hover:translate-x-0.5 transition-transform`}>
+                                                    <span className="material-symbols-outlined text-[16px] font-light group-hover:translate-x-0.5 transition-transform">
                                                         arrow_forward
                                                     </span>
                                                 </Link>
                                             </div>
-
                                             {session.notes && (
                                                 <div className="mt-4 pt-4 border-t border-stone-200">
                                                     <p className="text-sm text-stone-500 font-light leading-relaxed line-clamp-3">
@@ -239,6 +335,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
 
             </div>
 
+            {/* Session Modal */}
             {isSessionModalOpen && client && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsSessionModalOpen(false)}></div>
@@ -252,7 +349,6 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                                 <span className="material-symbols-outlined text-[20px]">close</span>
                             </button>
                         </div>
-
                         <SessionForm
                             clients={[client]}
                             preselectedClientId={client.id}
@@ -264,6 +360,44 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                     </div>
                 </div>
             )}
+
+            {/* Edit Profile Modal */}
+            {isEditModalOpen && client && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                    <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsEditModalOpen(false)}></div>
+                    <div className="relative w-full max-w-2xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[90vh]">
+                        <div className="px-8 pt-8 pb-4 flex items-center justify-between shrink-0">
+                            <div>
+                                <h3 className="text-2xl font-serif text-slate-800 tracking-tight">Edit Profile</h3>
+                                <p className="text-sm text-slate-500 mt-1 font-light">Update {client.name}&apos;s clinical record.</p>
+                            </div>
+                            <button onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors p-2 rounded-full hover:bg-black/5 bg-transparent">
+                                <span className="material-symbols-outlined text-[20px]">close</span>
+                            </button>
+                        </div>
+                        <ClientForm
+                            initialData={client}
+                            onSubmit={handleUpdateClient}
+                            onCancel={() => setIsEditModalOpen(false)}
+                            isLoading={isUpdating}
+                        />
+                    </div>
+                </div>
+            )}
         </main>
     )
+}
+
+function ProfileField({ icon, label, value }: { icon: string; label: string; value?: string | null }) {
+    return (
+        <div className="flex items-center gap-4 text-stone-600">
+            <div className="size-10 rounded-full bg-stone-50 flex items-center justify-center text-stone-400">
+                <span className="material-symbols-outlined text-[20px] font-light">{icon}</span>
+            </div>
+            <div className="flex flex-col">
+                <span className="text-xs text-stone-400 font-medium mb-0.5">{label}</span>
+                <span className="font-light">{value || <span className="text-stone-300 italic">Not provided</span>}</span>
+            </div>
+        </div>
+    );
 }

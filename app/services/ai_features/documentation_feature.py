@@ -64,6 +64,7 @@ class DocumentationFeature(IAServiceFeature):
             text = item.get("text", "")
             lines.append(f'<t id="{index}" s="{speaker}">{text}</t>')
         return "\n".join(lines)
+
     async def _detect_risk(self, formatted_transcript: str) -> Dict[str, Any]:
         prompt = prompt_manager.get("risk_detection")
 
@@ -103,7 +104,8 @@ class DocumentationFeature(IAServiceFeature):
         return note_sections
 
     async def _generate_note(
-        self, formatted_transcript: str, template: Dict[str, Any], transcript_len: int
+        self, formatted_transcript: str, template: Dict[str, Any], transcript_len: int,
+        client_context: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
         # Extract sections constraints to guide the LLM
         sections_info = ""
@@ -120,7 +122,22 @@ class DocumentationFeature(IAServiceFeature):
         for s in template_sections:
             sections_info += f"- **{s['name']}**: {s.get('description', 'No specific instructions')}\n"
 
-        prompt = prompt_manager.get("note_generation", sections_info=sections_info)
+        # Build client context string for the prompt
+        context_parts = []
+        ctx = client_context or {}
+        if ctx.get("diagnosis"):
+            context_parts.append(f"Diagnosis: {', '.join(ctx['diagnosis'])}")
+        if ctx.get("treatment_modality"):
+            context_parts.append(f"Treatment Modality: {ctx['treatment_modality']}")
+        if ctx.get("pronouns"):
+            context_parts.append(f"Pronouns: {ctx['pronouns']}")
+        client_info = "\n".join(context_parts) if context_parts else "None provided."
+
+        prompt = prompt_manager.get(
+            "note_generation",
+            sections_info=sections_info,
+            client_context=client_info,
+        )
 
         try:
             result = await self.llm.generate_structured(
@@ -166,8 +183,12 @@ class DocumentationFeature(IAServiceFeature):
         # Ensure session_metadata contains 'template' if specific is needed.
         template = session_metadata.get("template", {})
 
-        # 3. Generate Note
-        note_content = await self._generate_note(formatted_transcript, template, len(transcript))
+        # 3. Generate Note (with client clinical context if available)
+        client_context = session_metadata.get("client_context")
+        note_content = await self._generate_note(
+            formatted_transcript, template, len(transcript),
+            client_context=client_context,
+        )
 
         # Rewrite source_line_ids from List[int] to Dict[str, str] mapping segment ID to text
         for section in note_content.get("note_sections", []):
