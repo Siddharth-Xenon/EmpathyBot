@@ -1,4 +1,5 @@
 
+import asyncio
 from datetime import datetime
 from typing import Any, Dict, List
 
@@ -107,8 +108,8 @@ class SessionService:
             raw_audio_path=gcs_uri,
         )
 
-        # Run transcription synchronously (provider is sync)
-        transcript = self.transcription_service.transcribe_file(gcs_uri)
+        # Run transcription in a thread to avoid blocking the event loop
+        transcript = await asyncio.to_thread(self.transcription_service.transcribe_file, gcs_uri)
         await self.transcription_repo.update_transcript(transcription_id, transcript)
         await self.session_repo.update_status(session_id, "transcribed")
 

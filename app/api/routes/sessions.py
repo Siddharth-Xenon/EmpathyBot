@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 from google.cloud import storage
 from typing import Optional
+import httpx
 
 from app.database import get_database
 from app.models.session import SessionCreate
@@ -166,6 +167,11 @@ async def upload_audio(
         return {"status": "success", **result}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except (httpx.ReadTimeout, httpx.ConnectTimeout, TimeoutError):
+        raise HTTPException(
+            status_code=504,
+            detail="Transcription timed out. Please try again — the audio file may be too large for current network conditions.",
+        )
 
 
 @router.post(
