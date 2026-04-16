@@ -127,6 +127,50 @@ export interface ArtifactsResponse {
     artifacts: Artifact[];
 }
 
+export interface LastSessionInfo {
+    date?: string;
+    days_ago?: number;
+    summary?: string;
+}
+
+export interface HomeworkStatus {
+    assigned?: string;
+    from_session_date?: string;
+}
+
+export interface BriefRiskHistory {
+    flags: string[];
+    last_mentioned?: string;
+    context?: string;
+}
+
+export interface BriefMedication {
+    name: string;
+    dosage?: string;
+    notes?: string;
+}
+
+export interface BriefTreatmentContext {
+    modality?: string;
+    diagnosis: string[];
+    session_count?: number;
+}
+
+export interface PreSessionBrief {
+    client_name: string;
+    last_session?: LastSessionInfo;
+    active_threads: string[];
+    homework_status?: HomeworkStatus;
+    risk_history?: BriefRiskHistory;
+    medications: BriefMedication[];
+    treatment_context?: BriefTreatmentContext;
+}
+
+export interface PreSessionBriefResponse {
+    status: string;
+    brief: PreSessionBrief;
+}
+
 export interface TemplateSection {
     title: string;
     instructions?: string;

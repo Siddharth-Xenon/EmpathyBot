@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     gemini_api_key: str = ""
-    default_model: str = "gemini-3.1-flash"
+    default_model: str = "gemini-3-flash-preview"
     sarvam_api_key: str = ""
     transcription_provider: str = "sarvam"
     mongo_db_conn_str: str = ""

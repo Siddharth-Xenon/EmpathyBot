@@ -100,3 +100,38 @@ class ArtifactRepository:
             doc["_id"] = str(doc["_id"])
             results.append(doc)
         return results
+
+    async def get_by_session_and_type(
+        self, session_id: str, artifact_type: str
+    ) -> List[dict]:
+        """Return all artifacts of a given type for a specific session."""
+        cursor = self.collection.find(
+            {"session_id": session_id, "artifact_type": artifact_type}
+        ).sort("created_at", -1)
+        results = []
+        async for doc in cursor:
+            doc["_id"] = str(doc["_id"])
+            results.append(doc)
+        return results
+
+    async def get_latest_by_client_and_type(
+        self, session_ids: List[str], artifact_type: str
+    ) -> Optional[dict]:
+        """Find the most recent artifact of a given type across multiple sessions.
+
+        Used by PreSessionBriefService to fetch the last summary for a client.
+        """
+        if not session_ids:
+            return None
+        doc = await self.collection.find_one(
+            {"session_id": {"$in": session_ids}, "artifact_type": artifact_type},
+            sort=[("created_at", -1)],
+        )
+        if doc:
+            doc["_id"] = str(doc["_id"])
+        return doc
+
+    async def delete(self, artifact_id: str) -> bool:
+        """Delete a single artifact by its ID."""
+        result = await self.collection.delete_one({"_id": ObjectId(artifact_id)})
+        return result.deleted_count > 0

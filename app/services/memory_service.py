@@ -137,9 +137,8 @@ class MemoryService:
         """
         results = await self.client.search(
             query=query,
-            user_id=client_id,
+            filters={"AND": [{"user_id": client_id}]},
             limit=limit,
-            enable_graph=False,
         )
         return results.get("results", results) if isinstance(results, dict) else results
 
@@ -161,10 +160,9 @@ class MemoryService:
             List of memory dicts for the client.
         """
         results = await self.client.get_all(
-            user_id=client_id,
+            filters={"AND": [{"user_id": client_id}]},
             page=page,
             page_size=page_size,
-            enable_graph=False,
         )
         return results.get("results", results) if isinstance(results, dict) else results
 

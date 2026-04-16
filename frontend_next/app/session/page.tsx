@@ -15,7 +15,8 @@ import {
   NoteTemplate,
 } from "../../lib/api";
 import { clientsService } from "../../lib/api/clients";
-import type { Client } from "../../lib/types/api";
+import type { Client, PreSessionBrief } from "../../lib/types/api";
+import PreSessionBriefCard, { PreSessionBriefSkeleton } from "../components/session/PreSessionBriefCard";
 
 type TabKey = "transcript" | "notes" | "insights";
 
@@ -76,6 +77,9 @@ function SessionDetailInner() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [clientRiskFlags, setClientRiskFlags] = useState<string[]>([]);
+  const [brief, setBrief] = useState<PreSessionBrief | null>(null);
+  const [briefLoading, setBriefLoading] = useState(false);
+  const [briefRefreshing, setBriefRefreshing] = useState(false);
   const [isEditingTime, setIsEditingTime] = useState(false);
   const [editMin, setEditMin] = useState("");
   const [editSec, setEditSec] = useState("");
@@ -224,6 +228,26 @@ function SessionDetailInner() {
       .then((c: Client) => setClientRiskFlags(c.risk_flags || []))
       .catch(() => {});
   }, [session?.client_id]);
+
+  // Fetch pre-session brief (non-blocking)
+  useEffect(() => {
+    if (!sessionId) return;
+    setBriefLoading(true);
+    sessionsService.getPreSessionBrief(sessionId)
+      .then((res) => setBrief(res?.brief ?? null))
+      .catch(() => {})
+      .finally(() => setBriefLoading(false));
+  }, [sessionId]);
+
+  async function handleRefreshBrief() {
+    if (!sessionId || briefRefreshing) return;
+    setBriefRefreshing(true);
+    try {
+      const res = await sessionsService.getPreSessionBrief(sessionId, true);
+      setBrief(res?.brief ?? null);
+    } catch { /* silent */ }
+    finally { setBriefRefreshing(false); }
+  }
 
   const hasTranscript = transcription && transcription.transcript && transcription.transcript.length > 0;
   const documentationArtifact = artifacts.find(a => a.artifact_type === "documentation");
@@ -498,6 +522,16 @@ function SessionDetailInner() {
             )}
           </div>
         </div>
+
+        {/* Pre-Session Brief */}
+        {briefLoading && <PreSessionBriefSkeleton />}
+        {!briefLoading && brief && (
+          <PreSessionBriefCard
+            brief={brief}
+            onRefresh={handleRefreshBrief}
+            isRefreshing={briefRefreshing}
+          />
+        )}
 
         {/* Main Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

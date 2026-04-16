@@ -5,7 +5,8 @@ import {
     ListSessionsResponse,
     TranscriptionResponse,
     RunFeatureResponse,
-    ArtifactsResponse
+    ArtifactsResponse,
+    PreSessionBriefResponse,
 } from '../types/api';
 
 export const sessionsService = {
@@ -70,5 +71,13 @@ export const sessionsService = {
             method: 'PATCH',
             body: JSON.stringify({ notes }),
         });
+    },
+
+    async getPreSessionBrief(sessionId: string, regenerate: boolean = false): Promise<PreSessionBriefResponse | null> {
+        const query = regenerate ? '?regenerate=true' : '';
+        const res = await fetch(`${API_BASE_URL}/sessions/${sessionId}/pre-session-brief${query}`);
+        if (res.status === 204) return null;
+        if (!res.ok) return null;
+        return res.json();
     },
 };

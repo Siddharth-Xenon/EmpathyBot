@@ -74,3 +74,26 @@ class SessionRepository:
             doc["_id"] = str(doc["_id"])
             results.append(doc)
         return results
+
+    async def get_previous_session(
+        self, client_id: str, before_session_id: str
+    ) -> Optional[dict]:
+        """Return the client's most recent session created before the given session.
+
+        Used by PreSessionBriefService to find "last session" context.
+        """
+        current = await self.get_by_id(before_session_id)
+        if not current:
+            return None
+        cursor = self.collection.find(
+            {
+                "client_id": client_id,
+                "_id": {"$ne": ObjectId(before_session_id)},
+                "created_at": {"$lt": current["created_at"]},
+            }
+        ).sort("created_at", -1).limit(1)
+
+        async for doc in cursor:
+            doc["_id"] = str(doc["_id"])
+            return doc
+        return None
