@@ -399,7 +399,7 @@ function SessionDetailInner() {
   return (
     <div className="bg-warm-white font-sans text-stone-700 antialiased min-h-screen flex flex-col">
       <Header />
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-8 py-10">
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 py-6 md:px-8 md:py-10 flex flex-col min-h-0">
         {/* Risk Flag Banner */}
         {clientRiskFlags.length > 0 && (
           <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl px-6 py-4 flex items-start gap-3">
@@ -604,10 +604,10 @@ function SessionDetailInner() {
           </div>
 
           {/* Right Content Area - Tabs */}
-          <div className="lg:col-span-8 flex flex-col h-[calc(100vh-220px)] min-h-[500px]">
+          <div className="lg:col-span-8 flex flex-col min-h-[400px] h-[500px] lg:h-[calc(100svh-14rem)]">
             <div className="bg-white rounded-2xl shadow-subtle flex-1 flex flex-col overflow-hidden border border-stone-100/60">
               {/* Tab Header */}
-              <div className="px-8 pt-6 pb-0 border-b border-stone-50 flex items-center justify-between bg-white">
+              <div className="px-6 pt-4 lg:px-8 lg:pt-6 pb-0 border-b border-stone-50 flex items-center justify-between bg-white">
                 <div className="flex gap-6">
                   <TabButton active={activeTab === "transcript"} disabled={!hasTranscript} onClick={() => setActiveTab("transcript")}>
                     Transcript
@@ -687,7 +687,7 @@ function SessionDetailInner() {
 
 function Header() {
   return (
-    <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-10 py-6 sticky top-0 z-50 border-b border-stone-100/50">
+    <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-6 py-4 md:px-10 md:py-6 sticky top-0 z-50 border-b border-stone-100/50">
       <div className="flex items-center gap-12">
         <div className="flex items-center gap-6">
           <Link className="flex items-center gap-2 text-stone-400 hover:text-stone-600 transition-colors" href="/">

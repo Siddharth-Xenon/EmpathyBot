@@ -100,7 +100,7 @@ export default function Page() {
 
   return (
     <>
-      <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-10 py-6 sticky top-0 z-50 border-b border-stone-100/50">
+      <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-6 py-4 md:px-10 md:py-6 sticky top-0 z-50 border-b border-stone-100/50">
         <div className="flex items-center gap-12">
           <div className="flex items-center gap-3">
             <div className="size-9 bg-stone-100 rounded-xl flex items-center justify-center text-stone-600">
@@ -123,8 +123,8 @@ export default function Page() {
           <div className="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-9 ring-2 ring-stone-50 cursor-pointer shadow-sm" style={{ backgroundImage: 'url("https://lh3.googleusercontent.com/aida-public/AB6AXuBwB-z_WnHtHMJ0xilGfDGUIJ-RB2rMVu8LKc4gYax4EotUb7ecZPlcnwApHLNJyMuBziqXU7Sr8jixCLvk6DFV-bAo7xr_kpcKfIqvo-cBQ5A4MKhLKIY9h9YT6GIMKesSX5URTUnhcURsLebghuD-KWJEfTJAPFhLTbPh3luFI3w5VWjiESf6DSGU1Frs1TdOOvfvZ6mkVf4eDMh8sf1YjaHQmRFEU1-zLixSNl4ln3YIdruwaSyHNRaq7CWofOIl6IosOMA0CA")' }}></div>
         </div>
       </header>
-      <main className="flex-1 w-full max-w-[1400px] mx-auto px-10 py-12">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-16">
+      <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 py-8 md:px-10 md:py-12">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 md:gap-8 mb-8 md:mb-16">
           <div>
             <div className="flex items-center gap-2 text-xs uppercase tracking-widest font-medium text-stone-400 mb-3">
               <span>Overview</span>
@@ -151,7 +151,7 @@ export default function Page() {
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 mb-8 md:mb-16">
           <div className="bg-white rounded-2xl p-8 shadow-subtle flex items-start justify-between group hover:shadow-floating transition-all duration-500 cursor-default">
             <div className="flex flex-col h-full justify-between gap-6">
               <div>
@@ -195,7 +195,7 @@ export default function Page() {
             </button>
           ))}
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
           {isLoading ? (
             <div className="col-span-full py-12 text-center text-stone-400">Loading patients...</div>
           ) : filteredClients.length === 0 ? (
@@ -277,8 +277,8 @@ export default function Page() {
       {isClientModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsClientModalOpen(false)}></div>
-          <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[90vh]">
-            <div className="px-8 pt-8 pb-4 flex items-center justify-between shrink-0">
+          <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[85svh]">
+            <div className="px-6 pt-6 sm:px-8 sm:pt-8 pb-4 flex items-center justify-between shrink-0">
               <div>
                 <h3 className="text-2xl font-serif text-slate-800 tracking-tight">New Patient Profile</h3>
                 <p className="text-sm text-slate-500 mt-1 font-light">Add a client to your directory.</p>
@@ -300,8 +300,8 @@ export default function Page() {
       {isSessionModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsSessionModalOpen(false)}></div>
-          <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[90vh]">
-            <div className="px-8 pt-8 pb-4 flex items-center justify-between shrink-0">
+          <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[85svh]">
+            <div className="px-6 pt-6 sm:px-8 sm:pt-8 pb-4 flex items-center justify-between shrink-0">
               <div>
                 <h3 className="text-2xl font-serif text-slate-800 tracking-tight">New Session</h3>
                 <p className="text-sm text-slate-500 mt-1 font-light">Let&apos;s get the details ready.</p>

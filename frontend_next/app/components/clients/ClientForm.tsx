@@ -103,7 +103,7 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
 
     return (
         <form onSubmit={handleSubmit} className="flex flex-col h-full">
-            <div className="px-8 pb-8 pt-2 overflow-y-auto flex-1">
+            <div className="px-6 pb-6 sm:px-8 sm:pb-8 pt-2 overflow-y-auto flex-1">
                 {error && (
                     <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-xl text-sm border border-red-100 flex items-center gap-2">
                         <span className="material-symbols-outlined text-[18px]">error</span>
@@ -324,7 +324,7 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
                 </div>
             </div>
 
-            <div className="px-8 py-5 bg-white border-t border-slate-100 flex items-center justify-end gap-3 mt-auto">
+            <div className="px-6 py-4 sm:px-8 sm:py-5 bg-white border-t border-slate-100 flex items-center justify-end gap-3 mt-auto">
                 <button type="button" onClick={onCancel}
                     className="text-sm font-medium text-slate-500 hover:text-slate-800 px-5 py-2.5 rounded-xl hover:bg-slate-50 transition-colors"
                     disabled={isLoading}>

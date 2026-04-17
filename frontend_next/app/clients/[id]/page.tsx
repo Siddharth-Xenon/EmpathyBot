@@ -138,8 +138,8 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
                 {/* Left Column: Client Profile Card */}
-                <div className="lg:col-span-4 flex flex-col gap-6 sticky top-[100px]">
-                    <div className="bg-white rounded-3xl p-8 shadow-subtle border border-stone-100">
+                <div className="lg:col-span-4 flex flex-col gap-6 sticky top-[100px] max-h-[calc(100vh-120px)] overflow-y-auto">
+                    <div className="bg-white rounded-3xl p-5 md:p-8 shadow-subtle border border-stone-100">
                         <div className="flex flex-col items-center text-center pb-8 border-b border-stone-100 mb-8">
                             <div className="size-24 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center text-3xl font-light mb-6 shadow-sm">
                                 {client.name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()}
@@ -258,7 +258,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
 
                 {/* Right Column: Sessions Timeline */}
                 <div className="lg:col-span-8 flex flex-col gap-6">
-                    <div className="bg-white rounded-3xl p-8 md:p-10 shadow-subtle border border-stone-100 min-h-[600px]">
+                    <div className="bg-white rounded-3xl p-5 md:p-8 lg:p-10 shadow-subtle border border-stone-100 min-h-[600px]">
                         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 pb-6 border-b border-stone-100">
                             <div>
                                 <h2 className="text-2xl font-light text-stone-800 mb-2">Session History</h2>
@@ -339,8 +339,8 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
             {isSessionModalOpen && client && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsSessionModalOpen(false)}></div>
-                    <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[90vh]">
-                        <div className="px-8 pt-8 pb-4 flex items-center justify-between shrink-0">
+                    <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[85svh]">
+                        <div className="px-6 pt-6 sm:px-8 sm:pt-8 pb-4 flex items-center justify-between shrink-0">
                             <div>
                                 <h3 className="text-2xl font-serif text-slate-800 tracking-tight">New Session</h3>
                                 <p className="text-sm text-slate-500 mt-1 font-light">Let&apos;s get the details ready.</p>
@@ -365,8 +365,8 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
             {isEditModalOpen && client && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsEditModalOpen(false)}></div>
-                    <div className="relative w-full max-w-2xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[90vh]">
-                        <div className="px-8 pt-8 pb-4 flex items-center justify-between shrink-0">
+                    <div className="relative w-full max-w-2xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[85svh]">
+                        <div className="px-6 pt-6 sm:px-8 sm:pt-8 pb-4 flex items-center justify-between shrink-0">
                             <div>
                                 <h3 className="text-2xl font-serif text-slate-800 tracking-tight">Edit Profile</h3>
                                 <p className="text-sm text-slate-500 mt-1 font-light">Update {client.name}&apos;s clinical record.</p>
