@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { clientsService } from "../../../lib/api/clients";
 import { sessionsService } from "../../../lib/api/sessions";
-import type { Client, Session, SessionCreateRequest, ClientCreateRequest } from "../../../lib/types/api";
+import type { Client, Session, SessionCreateRequest, ClientCreateRequest, PreSessionBrief } from "../../../lib/types/api";
 import { SessionForm } from "../../components/clients/SessionForm";
 import { ClientForm } from "../../components/clients/ClientForm";
+import PreSessionBriefCard, { PreSessionBriefSkeleton } from "../../components/session/PreSessionBriefCard";
 
 const RISK_FLAG_LABELS: Record<string, { label: string; color: string }> = {
     SI: { label: "Suicidal Ideation", color: "bg-red-50 text-red-700 border-red-200" },
@@ -30,6 +31,9 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
     const [isCreatingSession, setIsCreatingSession] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
+    const [brief, setBrief] = useState<PreSessionBrief | null>(null);
+    const [briefLoading, setBriefLoading] = useState(false);
+    const [briefRefreshing, setBriefRefreshing] = useState(false);
 
     useEffect(() => {
         async function loadClientData() {
@@ -49,6 +53,25 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
         }
         loadClientData();
     }, [clientId]);
+
+    useEffect(() => {
+        if (!clientId) return;
+        setBriefLoading(true);
+        clientsService.getPreSessionBrief(clientId)
+            .then((res) => setBrief(res?.brief ?? null))
+            .catch(() => {})
+            .finally(() => setBriefLoading(false));
+    }, [clientId]);
+
+    const handleRefreshBrief = async () => {
+        if (!clientId || briefRefreshing) return;
+        setBriefRefreshing(true);
+        try {
+            const res = await clientsService.getPreSessionBrief(clientId, true);
+            setBrief(res?.brief ?? null);
+        } catch { /* silent */ }
+        finally { setBriefRefreshing(false); }
+    };
 
     const handleCreateSession = async (data: SessionCreateRequest) => {
         setIsCreatingSession(true);
@@ -256,8 +279,33 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                     </div>
                 </div>
 
-                {/* Right Column: Sessions Timeline */}
+                {/* Right Column: Sessions Timeline & Brief */}
                 <div className="lg:col-span-8 flex flex-col gap-6">
+                    
+                    {/* Pre-Session Brief Section */}
+                    {briefLoading ? (
+                        <PreSessionBriefSkeleton />
+                    ) : brief ? (
+                        <PreSessionBriefCard
+                            brief={brief}
+                            onRefresh={handleRefreshBrief}
+                            isRefreshing={briefRefreshing}
+                        />
+                    ) : (
+                        <div className="bg-white border border-stone-100 rounded-2xl p-6 shadow-subtle flex items-start gap-4">
+                            <div className="bg-sand-light text-sand-text rounded-full p-3 mt-1 flex-shrink-0">
+                                <span className="material-symbols-outlined font-light text-[22px]">auto_awesome</span>
+                            </div>
+                            <div>
+                                <h3 className="text-lg font-medium text-stone-800 mb-1">Pre-Session Brief</h3>
+                                <p className="text-sm font-light text-stone-500 leading-relaxed max-w-xl">
+                                    Patient brief and historical insights will be available and automatically generated after the first session is completed.
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Session History Container */}
                     <div className="bg-white rounded-3xl p-5 md:p-8 lg:p-10 shadow-subtle border border-stone-100 min-h-[600px]">
                         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 pb-6 border-b border-stone-100">
                             <div>

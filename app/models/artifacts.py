@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 from pydantic import BaseModel, Field
 
 
@@ -17,7 +17,8 @@ class ArtifactInDB(BaseModel):
     """
 
     id: str = Field(default="", alias="_id")
-    session_id: str
+    session_id: Optional[str] = None
+    client_id: Optional[str] = None
     artifact_type: str
     content: Dict[str, Any] = Field(default_factory=dict)
     status: str = "pending"
@@ -28,7 +29,8 @@ class ArtifactInDB(BaseModel):
 
 class ArtifactResponse(BaseModel):
     id: str
-    session_id: str
+    session_id: Optional[str] = None
+    client_id: Optional[str] = None
     artifact_type: str
     content: Dict[str, Any]
     status: str

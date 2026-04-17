@@ -43,12 +43,12 @@ class PreSessionBriefService:
         self.llm = get_llm()
 
     async def get_or_generate(
-        self, session_id: str, regenerate: bool = False
+        self, client_id: str, regenerate: bool = False
     ) -> Optional[PreSessionBrief]:
         """Return a cached brief or generate a new one.
 
         Args:
-            session_id: The session to generate a brief for.
+            client_id: The client to generate a brief for.
             regenerate: If True, ignore the cache and regenerate.
 
         Returns:
@@ -56,46 +56,36 @@ class PreSessionBriefService:
         """
         # 1. Check for a cached brief (unless regenerating)
         if not regenerate:
-            cached = await self._get_cached(session_id)
+            cached = await self._get_cached(client_id)
             if cached is not None:
                 return cached
 
         # 2. Generate a fresh brief
-        brief = await self._generate(session_id)
+        brief = await self._generate(client_id)
         if brief is None:
             return None
 
         # 3. Persist the brief as an artifact
-        await self._persist(session_id, brief)
+        await self._persist(client_id, brief)
 
         return brief
 
     # ── Core generation ────────────────────────────────────────
 
-    async def _generate(self, session_id: str) -> Optional[PreSessionBrief]:
+    async def _generate(self, client_id: str) -> Optional[PreSessionBrief]:
         """Generate a fresh brief via LLM. Returns None when not applicable."""
-        session = await self.session_repo.get_by_id(session_id)
-        if not session:
-            return None
-
-        client_id = session.get("client_id")
-        if not client_id:
-            return None
-
         client = await self.client_repo.get_by_id(client_id)
         if not client:
             return None
 
         client_sessions = await self.session_repo.list_by_client(client_id)
-        if len(client_sessions) < 2:
+        if len(client_sessions) < 1:
             return None
 
         client_profile = self._build_client_profile(client)
         memories = await self._fetch_memories(client_id)
         last_summary = await self._fetch_last_summary(client_id, client_sessions)
-        previous_session = await self.session_repo.get_previous_session(
-            client_id, session_id
-        )
+        previous_session = client_sessions[0] if client_sessions else None
 
         rendered = prompt_manager.get(
             "pre_session_brief",
@@ -126,7 +116,7 @@ class PreSessionBriefService:
             brief.treatment_context = TreatmentContext()
         brief.treatment_context.modality = client.get("treatment_modality")
         brief.treatment_context.diagnosis = client.get("diagnosis", [])
-        brief.treatment_context.session_count = len(client_sessions) - 1
+        brief.treatment_context.session_count = len(client_sessions)
 
         profile_flags = client.get("risk_flags", [])
         if profile_flags:
@@ -142,10 +132,10 @@ class PreSessionBriefService:
 
     # ── Persistence ────────────────────────────────────────────
 
-    async def _get_cached(self, session_id: str) -> Optional[PreSessionBrief]:
-        """Return the stored brief for this session, or None."""
-        artifacts = await self.artifact_repo.get_by_session_and_type(
-            session_id, ARTIFACT_TYPE
+    async def _get_cached(self, client_id: str) -> Optional[PreSessionBrief]:
+        """Return the stored brief for this client, or None."""
+        artifacts = await self.artifact_repo.get_by_client_and_type(
+            client_id, ARTIFACT_TYPE
         )
         if not artifacts:
             return None
@@ -153,20 +143,20 @@ class PreSessionBriefService:
         try:
             return PreSessionBrief.model_validate(content)
         except Exception:
-            logger.warning("Cached brief for session %s is malformed, will regenerate", session_id)
+            logger.warning("Cached brief for client %s is malformed, will regenerate", client_id)
             return None
 
-    async def _persist(self, session_id: str, brief: PreSessionBrief) -> None:
+    async def _persist(self, client_id: str, brief: PreSessionBrief) -> None:
         """Store (or replace) the brief as an artifact."""
-        # Delete any existing brief artifacts for this session
-        existing = await self.artifact_repo.get_by_session_and_type(
-            session_id, ARTIFACT_TYPE
+        # Delete any existing brief artifacts for this client
+        existing = await self.artifact_repo.get_by_client_and_type(
+            client_id, ARTIFACT_TYPE
         )
         for old in existing:
             await self.artifact_repo.delete(old["_id"])
 
         await self.artifact_repo.create(
-            session_id=session_id,
+            client_id=client_id,
             artifact_type=ARTIFACT_TYPE,
             content=brief.model_dump(),
         )

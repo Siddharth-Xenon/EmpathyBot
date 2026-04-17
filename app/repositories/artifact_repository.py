@@ -66,18 +66,23 @@ class ArtifactRepository:
 
     async def create(
         self,
-        session_id: str,
         artifact_type: str,
         content: Dict[str, Any],
+        session_id: Optional[str] = None,
+        client_id: Optional[str] = None,
         status: str = "completed",
     ) -> str:
         doc = {
-            "session_id": session_id,
             "artifact_type": artifact_type,
             "content": content,
             "status": status,
             "created_at": datetime.utcnow(),
         }
+        if session_id:
+            doc["session_id"] = session_id
+        if client_id:
+            doc["client_id"] = client_id
+            
         result = await self.collection.insert_one(doc)
         return str(result.inserted_id)
 
@@ -86,6 +91,18 @@ class ArtifactRepository:
     ) -> List[dict]:
         cursor = self.collection.find(
             {"session_id": session_id, "artifact_type": artifact_type}
+        ).sort("created_at", -1)
+        results = []
+        async for doc in cursor:
+            doc["_id"] = str(doc["_id"])
+            results.append(doc)
+        return results
+
+    async def get_by_client_and_type(
+        self, client_id: str, artifact_type: str
+    ) -> List[dict]:
+        cursor = self.collection.find(
+            {"client_id": client_id, "artifact_type": artifact_type}
         ).sort("created_at", -1)
         results = []
         async for doc in cursor:

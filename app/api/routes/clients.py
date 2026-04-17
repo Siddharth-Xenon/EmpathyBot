@@ -169,6 +169,37 @@ async def get_client_sessions(
         )
 
 
+@router.get(
+    "/{client_id}/pre-session-brief",
+    summary="Get or generate a pre-session brief for a returning client",
+    description=(
+        "Returns a cached pre-session brief if one exists, otherwise generates "
+        "a new one via LLM and stores it. Pass ?regenerate=true to force a fresh "
+        "generation. Returns 204 No Content if the client has no prior session history."
+    ),
+    response_description="The structured pre-session brief JSON.",
+    responses={
+        204: {"description": "No client history available — brief not applicable."},
+        404: {"description": "Client not found."},
+    },
+)
+async def get_pre_session_brief(
+    client_id: str,
+    regenerate: bool = Query(default=False, description="Force regeneration of the brief"),
+):
+    from fastapi.responses import Response
+    from app.services.pre_session_brief_service import PreSessionBriefService
+
+    db = await get_database()
+    brief_service = PreSessionBriefService(db)
+    brief = await brief_service.get_or_generate(client_id, regenerate=regenerate)
+
+    if brief is None:
+        return Response(status_code=204)
+
+    return {"status": "success", "brief": brief.model_dump()}
+
+
 # ---------------------------------------------------------------------------
 # Memory endpoints — backed by mem0 vector memory
 # Memories are scoped per client (cross-session), not individual sessions.

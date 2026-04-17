@@ -1,9 +1,10 @@
-import { fetchClient } from './client';
+import { fetchClient, API_BASE_URL } from './client';
 import {
     Client,
     ClientCreateRequest,
     ClientUpdateRequest,
-    Session
+    Session,
+    PreSessionBriefResponse
 } from '../types/api';
 
 export const clientsService = {
@@ -50,5 +51,13 @@ export const clientsService = {
         return fetchClient<Session[]>(`/clients/${clientId}/sessions`, {
             method: 'GET',
         });
+    },
+
+    async getPreSessionBrief(clientId: string, regenerate: boolean = false): Promise<PreSessionBriefResponse | null> {
+        const query = regenerate ? '?regenerate=true' : '';
+        const res = await fetch(`${API_BASE_URL}/clients/${clientId}/pre-session-brief${query}`);
+        if (res.status === 204) return null;
+        if (!res.ok) return null;
+        return res.json();
     }
 };

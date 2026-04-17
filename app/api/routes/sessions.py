@@ -80,35 +80,7 @@ async def get_session(
     return {"status": "success", "session": session}
 
 
-@router.get(
-    "/{session_id}/pre-session-brief",
-    summary="Get or generate a pre-session brief for a returning client",
-    description=(
-        "Returns a cached pre-session brief if one exists, otherwise generates "
-        "a new one via LLM and stores it. Pass ?regenerate=true to force a fresh "
-        "generation. Returns 204 No Content if the client has no prior session history."
-    ),
-    response_description="The structured pre-session brief JSON.",
-    responses={
-        204: {"description": "No client history available — brief not applicable."},
-        404: {"description": "Session not found."},
-    },
-)
-async def get_pre_session_brief(
-    session_id: str,
-    regenerate: bool = Query(default=False, description="Force regeneration of the brief"),
-):
-    from fastapi.responses import Response
-    from app.services.pre_session_brief_service import PreSessionBriefService
 
-    db = await get_database()
-    brief_service = PreSessionBriefService(db)
-    brief = await brief_service.get_or_generate(session_id, regenerate=regenerate)
-
-    if brief is None:
-        return Response(status_code=204)
-
-    return {"status": "success", "brief": brief.model_dump()}
 
 
 @router.get(
