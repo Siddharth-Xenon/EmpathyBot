@@ -4,7 +4,14 @@
       "Bash(ls -la /d/project/Empathy/docs/PLAN*.md)",
       "Bash(python3 -c \"import sys; print\\(sys.version\\); import tomllib; print\\(''tomllib available''\\)\")",
       "Bash(python -c \"import sys; print\\(sys.version\\); import tomllib; print\\(''tomllib available''\\)\")",
-      "Bash(python -m pytest tests/test_prompt_manager.py -v)"
+      "Bash(python -m pytest tests/test_prompt_manager.py -v)",
+      "Bash(git fetch *)",
+      "Bash(git stash *)",
+      "Bash(git pull *)",
+      "Bash(git switch *)",
+      "Bash(git ls-tree *)",
+      "Bash(npx tsc *)",
+      "Bash(git add *)"
     ]
   }
 }

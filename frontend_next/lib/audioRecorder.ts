@@ -1,169 +1,163 @@
-/**
- * Records a telehealth therapy session by mixing the therapist's microphone
- * with the audio of a Chrome tab the therapist selects (typically Google Meet
- * or Zoom running in another tab). The two streams are merged via the Web
- * Audio API and fed into a single MediaRecorder so the resulting blob
- * contains both sides of the conversation.
- *
- * Chrome requires `getDisplayMedia` with `video: true` to surface the tab
- * picker, and the therapist must tick "Share tab audio" in that dialog. If
- * they forget, `start()` throws `TabAudioNotSharedError` so the UI can re-
- * prompt with a clear message.
- */
+const DB_NAME = "empathy_audio_db";
+const STORE_NAME = "recordings";
 
-export class TabAudioNotSharedError extends Error {
-  constructor() {
-    super('Tab audio was not shared');
-    this.name = 'TabAudioNotSharedError';
-  }
+export interface SavedRecording {
+  sessionId: string;
+  blob: Blob;
+  timestamp: number;
 }
 
-export type RecorderState = 'idle' | 'recording' | 'stopped';
+/**
+ * Initializes and returns the IndexedDB instance for audio recovery.
+ */
+function getDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = (event) => {
+      const db = (event.target as IDBOpenDBRequest).result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: "sessionId" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
 
-export class TelehealthRecorder {
-  private micStream: MediaStream | null = null;
-  private displayStream: MediaStream | null = null;
-  private audioContext: AudioContext | null = null;
+/**
+ * Saves an audio blob to IndexedDB for a specific session.
+ */
+export async function saveRecordingToIDB(sessionId: string, blob: Blob) {
+  const db = await getDB();
+  return new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    const data: SavedRecording = { sessionId, blob, timestamp: Date.now() };
+    const request = store.put(data);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * Retrieves a saved recording from IndexedDB.
+ */
+export async function getSavedRecording(sessionId: string): Promise<SavedRecording | null> {
+  const db = await getDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readonly");
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.get(sessionId);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * Retrieves all orphaned recordings (useful for a global recovery banner).
+ */
+export async function getAllSavedRecordings(): Promise<SavedRecording[]> {
+  const db = await getDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readonly");
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * Deletes a saved recording from IndexedDB after successful upload.
+ */
+export async function clearSavedRecording(sessionId: string) {
+  const db = await getDB();
+  return new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.delete(sessionId);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export class AudioRecorder {
   private mediaRecorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
-  private mimeType = 'audio/webm';
-  private state: RecorderState = 'idle';
+  private stream: MediaStream | null = null;
+  private saveInterval: NodeJS.Timeout | null = null;
 
-  private onStopCb: ((blob: Blob) => void) | null = null;
-  private onDisplayEndedCb: (() => void) | null = null;
-  private onErrorCb: ((err: Error) => void) | null = null;
+  constructor(private sessionId: string) {}
 
-  getState(): RecorderState {
-    return this.state;
-  }
-
-  onStop(cb: (blob: Blob) => void) {
-    this.onStopCb = cb;
-  }
-
-  onDisplayEnded(cb: () => void) {
-    this.onDisplayEndedCb = cb;
-  }
-
-  onError(cb: (err: Error) => void) {
-    this.onErrorCb = cb;
-  }
-
-  async start(): Promise<void> {
-    if (this.state !== 'idle') {
-      throw new Error('Recorder already started');
-    }
-
-    // 1. Ask for the tab share. video:true is required to show the tab
-    //    picker; we discard the video track immediately so no screen
-    //    pixels are recorded.
-    const displayStream = await navigator.mediaDevices.getDisplayMedia({
-      video: true,
-      audio: true,
+  async start() {
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
     });
-    displayStream.getVideoTracks().forEach((t) => t.stop());
 
-    const tabAudioTracks = displayStream.getAudioTracks();
-    if (tabAudioTracks.length === 0) {
-      displayStream.getTracks().forEach((t) => t.stop());
-      throw new TabAudioNotSharedError();
-    }
-    this.displayStream = displayStream;
-
-    // 2. Ask for the mic. If the user denies, clean up the display stream
-    //    we already got.
-    let micStream: MediaStream;
-    try {
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-    } catch (err) {
-      this.displayStream?.getTracks().forEach((t) => t.stop());
-      this.displayStream = null;
-      throw err;
-    }
-    this.micStream = micStream;
-
-    // 3. Mix mic + tab audio into a single MediaStream.
-    const ctx = new AudioContext();
-    const micSrc = ctx.createMediaStreamSource(micStream);
-    const tabSrc = ctx.createMediaStreamSource(displayStream);
-    const dest = ctx.createMediaStreamDestination();
-    micSrc.connect(dest);
-    tabSrc.connect(dest);
-    this.audioContext = ctx;
-
-    // 4. Pick the best supported MIME. Opus in WebM gives a compact file
-    //    that Sarvam's transcriber accepts.
-    this.mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-      ? 'audio/webm;codecs=opus'
-      : 'audio/webm';
-
-    const recorder = new MediaRecorder(dest.stream, { mimeType: this.mimeType });
+    this.mediaRecorder = new MediaRecorder(this.stream);
     this.chunks = [];
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) this.chunks.push(e.data);
-    };
-    recorder.onstop = () => {
-      const blob = new Blob(this.chunks, { type: this.mimeType });
-      this.cleanupStreams();
-      this.state = 'stopped';
-      this.onStopCb?.(blob);
-    };
-    recorder.onerror = (event) => {
-      const err = (event as unknown as { error?: DOMException }).error ?? new Error('Recorder error');
-      this.onErrorCb?.(err instanceof Error ? err : new Error(String(err)));
-    };
-    this.mediaRecorder = recorder;
 
-    // 5. If the therapist hits Chrome's "Stop sharing" bar, we lose the
-    //    tab audio — stop the recording cleanly and let the UI know.
-    tabAudioTracks[0].onended = () => {
-      this.onDisplayEndedCb?.();
-      if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-        this.mediaRecorder.stop();
+    this.mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0) {
+        this.chunks.push(e.data);
       }
     };
 
-    recorder.start(5000);
-    this.state = 'recording';
+    // Request data every 5 seconds so we constantly have chunks to save
+    this.mediaRecorder.start(5000);
+
+    // Periodically save the current merged blob to IndexedDB
+    this.saveInterval = setInterval(async () => {
+      if (this.chunks.length > 0) {
+        const currentBlob = new Blob(this.chunks, { type: this.chunks[0].type });
+        try {
+          await saveRecordingToIDB(this.sessionId, currentBlob);
+        } catch (err) {
+          console.error("Failed to backup recording to IndexedDB:", err);
+        }
+      }
+    }, 10000);
   }
 
-  stop(): void {
-    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+  async stop(): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      if (!this.mediaRecorder) {
+        return reject(new Error("No active recording"));
+      }
+
+      this.mediaRecorder.onstop = async () => {
+        if (this.saveInterval) clearInterval(this.saveInterval);
+        
+        // Stop all tracks to release the microphone
+        if (this.stream) {
+          this.stream.getTracks().forEach((track) => track.stop());
+        }
+
+        const finalBlob = new Blob(this.chunks, { type: this.chunks[0]?.type || 'audio/webm' });
+        
+        // Final save to IndexedDB just in case it crashes during upload
+        await saveRecordingToIDB(this.sessionId, finalBlob);
+        
+        resolve(finalBlob);
+      };
+
       this.mediaRecorder.stop();
-    } else {
-      this.cleanupStreams();
-      this.state = 'stopped';
+    });
+  }
+
+  pause() {
+    if (this.mediaRecorder && this.mediaRecorder.state === "recording") {
+      this.mediaRecorder.pause();
     }
   }
 
-  getMimeType(): string {
-    return this.mimeType;
-  }
-
-  private cleanupStreams() {
-    this.micStream?.getTracks().forEach((t) => t.stop());
-    this.displayStream?.getTracks().forEach((t) => t.stop());
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      this.audioContext.close().catch(() => { /* already closed */ });
+  resume() {
+    if (this.mediaRecorder && this.mediaRecorder.state === "paused") {
+      this.mediaRecorder.resume();
     }
-    this.micStream = null;
-    this.displayStream = null;
-    this.audioContext = null;
   }
-}
-
-export function isTelehealthRecordingSupported(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') return false;
-  if (typeof window.MediaRecorder === 'undefined') return false;
-  const ua = navigator.userAgent;
-  const isChromium = /Chrome|Chromium|Edg/.test(ua);
-  const isMobile = /Mobile|Android|iPhone|iPad|iPod/.test(ua);
-  return isChromium && !isMobile;
 }
