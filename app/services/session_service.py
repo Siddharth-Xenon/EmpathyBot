@@ -36,6 +36,10 @@ FEATURE_REGISTRY: Dict[str, IAServiceFeature] = {
     ArtifactType.DOCUMENTATION: DocumentationFeature(),
 }
 
+# Strong references to in-flight background transcription tasks so the event
+# loop's garbage collector cannot cancel them mid-run.
+_BACKGROUND_TASKS: set = set()
+
 
 class SessionService:
     def __init__(self, db: AsyncIOMotorDatabase):
@@ -107,8 +111,10 @@ class SessionService:
         bucket = storage_client.bucket(GCS_BUCKET_NAME)
         blob = bucket.blob(filename)
 
-        # Upload from file-like object
-        blob.upload_from_file(file.file, content_type=file.content_type)
+        # Upload from file-like object (in a thread — the GCS client is blocking)
+        await asyncio.to_thread(
+            blob.upload_from_file, file.file, content_type=file.content_type
+        )
 
         # The stored path is now the GCS URI
         gcs_uri = f"gs://{GCS_BUCKET_NAME}/{filename}"
@@ -122,10 +128,50 @@ class SessionService:
             raw_audio_path=gcs_uri,
         )
 
-        # Run transcription in a thread to avoid blocking the event loop
-        transcript = await asyncio.to_thread(self.transcription_service.transcribe_file, gcs_uri)
-        await self.transcription_repo.update_transcript(transcription_id, transcript)
-        await self.session_repo.update_status(session_id, "transcribed")
+        # Kick off transcription in the background and return immediately.
+        # Sarvam batch jobs can take up to 15 minutes; the client polls
+        # GET /sessions/{id}/transcriptions/{transcription_id} for the result.
+        task = asyncio.create_task(
+            self._run_transcription_job(session, session_id, transcription_id, gcs_uri)
+        )
+        _BACKGROUND_TASKS.add(task)
+        task.add_done_callback(_BACKGROUND_TASKS.discard)
+
+        return {
+            "session_id": session_id,
+            "transcription_id": transcription_id,
+            "audio_path": gcs_uri,
+            "provider": settings.transcription_provider,
+            "transcription_status": "pending",
+        }
+
+    async def _run_transcription_job(
+        self,
+        session: Dict[str, Any],
+        session_id: str,
+        transcription_id: str,
+        gcs_uri: str,
+    ) -> None:
+        """Background job: transcribe the audio, store the result, extract memories.
+
+        Any failure marks the transcription record as `failed` with the error
+        message so the polling client can surface it.
+        """
+        try:
+            # Run transcription in a thread to avoid blocking the event loop
+            transcript = await asyncio.to_thread(
+                self.transcription_service.transcribe_file, gcs_uri
+            )
+            await self.transcription_repo.update_transcript(transcription_id, transcript)
+            await self.session_repo.update_status(session_id, "transcribed")
+        except Exception as e:
+            logger.exception(
+                "Transcription failed for session %s (transcription %s)",
+                session_id,
+                transcription_id,
+            )
+            await self.transcription_repo.mark_failed(transcription_id, str(e))
+            return
 
         # Auto-extract memories if mem0 is enabled and session has a client_id.
         # Fire-and-forget: memory extraction must never block or fail the transcription flow.
@@ -147,13 +193,13 @@ class SessionService:
                     e,
                 )
 
-        return {
-            "session_id": session_id,
-            "transcription_id": transcription_id,
-            "audio_path": gcs_uri,
-            "provider": settings.transcription_provider,
-            "transcript": transcript,
-        }
+    async def get_transcription_status(
+        self, session_id: str, transcription_id: str
+    ) -> Dict[str, Any] | None:
+        transcription = await self.transcription_repo.get_by_id(transcription_id)
+        if not transcription or transcription.get("session_id") != session_id:
+            return None
+        return transcription
 
     async def run_feature(
         self, session_id: str, feature_name: str, template_id: str | None = None

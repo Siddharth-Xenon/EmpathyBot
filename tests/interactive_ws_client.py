@@ -8,7 +8,7 @@ async def async_input(prompt: str):
     return await asyncio.to_thread(input, prompt)
 
 
-async def test_websocket():
+async def run_websocket_client():
     uri = "ws://localhost:8000/chat/ws"
 
     # Store the conversation history here
@@ -67,6 +67,6 @@ async def test_websocket():
 
 if __name__ == "__main__":
     try:
-        asyncio.run(test_websocket())
+        asyncio.run(run_websocket_client())
     except KeyboardInterrupt:
         print("\nChat terminated.")

@@ -25,17 +25,22 @@ export function RecoveryBanner({ currentSessionId }: { currentSessionId?: string
     setIsUploading(true);
     try {
       const file = new File([rec.blob], "recovered-recording.webm", { type: rec.blob.type });
-      await transcribeService.uploadSessionAudio(rec.sessionId, file);
-      await clearSavedRecording(rec.sessionId);
-      
-      setRecordings(prev => prev.filter(r => r.sessionId !== rec.sessionId));
-      
-      // If we recovered the current session, reload to show transcribing state
+      const upload = await transcribeService.uploadSessionAudio(rec.sessionId, file);
+
+      // If we recovered the current session, reload right away — the session
+      // page resumes polling the pending transcription and clears the backup
+      // itself once transcription succeeds.
       if (rec.sessionId === currentSessionId) {
         window.location.reload();
-      } else {
-        alert("Recording successfully uploaded for previous session.");
+        return;
       }
+
+      // For other sessions, wait for the background transcription to finish
+      // before clearing the local backup — it's the only copy until then.
+      await transcribeService.waitForTranscription(rec.sessionId, upload.transcription_id);
+      await clearSavedRecording(rec.sessionId);
+      setRecordings(prev => prev.filter(r => r.sessionId !== rec.sessionId));
+      alert("Recording successfully uploaded and transcribed for previous session.");
     } catch (e: any) {
       alert("Failed to recover recording: " + (e.message || "Unknown error"));
     } finally {
@@ -76,7 +81,7 @@ export function RecoveryBanner({ currentSessionId }: { currentSessionId?: string
                   disabled={isUploading}
                   className="px-3 py-1.5 bg-sage-text text-white text-xs font-medium rounded-md hover:bg-sage-600 transition-colors disabled:opacity-50"
                 >
-                  {isUploading ? "Uploading..." : "Recover & Upload"}
+                  {isUploading ? "Processing..." : "Recover & Upload"}
                 </button>
                 <button
                   onClick={() => handleDiscard(rec.sessionId)}

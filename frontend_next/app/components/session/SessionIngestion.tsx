@@ -1,19 +1,34 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { transcribeService } from "../../../lib/api/transcribe";
-import { AudioRecorder, getSavedRecording, clearSavedRecording } from "../../../lib/audioRecorder";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
+import { transcribeService, TranscriptionFailedError } from "../../../lib/api/transcribe";
+import { sessionsService } from "../../../lib/api/sessions";
+import { AudioRecorder, clearSavedRecording } from "../../../lib/audioRecorder";
+import { isTelehealthRecordingSupported } from "../../../lib/telehealthRecorder";
+import { TelehealthRecordPanel } from "./TelehealthRecordPanel";
+
+type IngestionPhase = "idle" | "uploading" | "transcribing";
 
 export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: string; onUploadComplete: () => void }) {
-  const [activeTab, setActiveTab] = useState<"record" | "upload">("record");
-  const [isUploading, setIsUploading] = useState(false);
+  const [activeTab, setActiveTab] = useState<"record" | "telehealth" | "upload">("record");
+  const [phase, setPhase] = useState<IngestionPhase>("idle");
+  const isUploading = phase !== "idle";
   const [isDragOver, setIsDragOver] = useState(false);
-  
+
   // Recording state
   const [recorder, setRecorder] = useState<AudioRecorder | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
+  const [isTelehealthRecording, setIsTelehealthRecording] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Browser capability never changes during a session; the server snapshot
+  // is false so SSR and the first client render match.
+  const supportsTelehealth = useSyncExternalStore(
+    () => () => {},
+    isTelehealthRecordingSupported,
+    () => false
+  );
 
   // Timer effect
   useEffect(() => {
@@ -32,17 +47,60 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  const handleUploadFile = async (file: File | Blob, filename: string = "recording.webm") => {
+  // If the page is reloaded while a transcription job is still running in the
+  // backend, resume polling instead of showing the upload UI again.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await sessionsService.getSessionTranscript(sessionId);
+        const t = res.transcription;
+        if (cancelled || !t || t.status !== "pending" || !t._id) return;
+        setPhase("transcribing");
+        await transcribeService.waitForTranscription(sessionId, t._id);
+        if (cancelled) return;
+        // The backup (if any) is only safe to clear once transcription succeeded.
+        await clearSavedRecording(sessionId);
+        onUploadComplete();
+      } catch (e: any) {
+        if (cancelled) return;
+        if (e instanceof TranscriptionFailedError) {
+          alert(e.message);
+        }
+        setPhase("idle");
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
+
+  const handleUploadFile = async (
+    file: File | Blob,
+    filename: string = "recording.webm",
+    options: { clearBackup?: boolean } = {}
+  ) => {
     if (!file || isUploading) return;
-    setIsUploading(true);
+    setPhase("uploading");
     try {
       const uploadFile = new File([file], filename, { type: file.type });
-      await transcribeService.uploadSessionAudio(sessionId, uploadFile);
+      const upload = await transcribeService.uploadSessionAudio(sessionId, uploadFile);
+
+      // Upload accepted (202) — the backend transcribes in the background.
+      // Poll until the job reaches a terminal state.
+      setPhase("transcribing");
+      await transcribeService.waitForTranscription(sessionId, upload.transcription_id);
+
+      // Clear the IndexedDB backup only after transcription completed, and
+      // before onUploadComplete reloads the page — otherwise the
+      // RecoveryBanner resurrects an already-processed recording.
+      if (options.clearBackup) {
+        await clearSavedRecording(sessionId);
+      }
       onUploadComplete();
     } catch (e: any) {
-      console.error("Upload failed", e);
+      console.error("Upload or transcription failed", e);
       alert(e.message || "Upload failed");
-      setIsUploading(false);
+      setPhase("idle");
     }
   };
 
@@ -65,12 +123,10 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
       const blob = await recorder.stop();
       setIsRecording(false);
       setRecorder(null);
-      
-      // Upload immediately upon stopping
-      await handleUploadFile(blob, "live-recording.webm");
-      
-      // Clean up the backup since upload started/succeeded
-      await clearSavedRecording(sessionId);
+
+      // Upload immediately upon stopping; the IndexedDB backup is cleared
+      // inside handleUploadFile only if the upload succeeds.
+      await handleUploadFile(blob, "live-recording.webm", { clearBackup: true });
     } catch (e) {
       console.error("Failed to stop or upload recording", e);
       setIsRecording(false);
@@ -91,8 +147,19 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
               </div>
             </div>
           </div>
-          <h3 className="text-xl font-medium text-stone-700 mb-3">Uploading & Processing...</h3>
-          <p className="text-stone-400 font-light leading-relaxed text-sm">Please wait while we securely process the audio file.</p>
+          {phase === "uploading" ? (
+            <>
+              <h3 className="text-xl font-medium text-stone-700 mb-3">Uploading audio...</h3>
+              <p className="text-stone-400 font-light leading-relaxed text-sm">Please wait while we securely upload the audio file.</p>
+            </>
+          ) : (
+            <>
+              <h3 className="text-xl font-medium text-stone-700 mb-3">Transcribing session...</h3>
+              <p className="text-stone-400 font-light leading-relaxed text-sm">
+                Your audio is uploaded and being transcribed. This can take several minutes for long sessions — it&apos;s safe to leave this page; the transcript will be ready when you return.
+              </p>
+            </>
+          )}
         </div>
       </div>
     );
@@ -102,23 +169,36 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
     <div className="flex-1 flex flex-col min-h-[500px]">
       <div className="flex justify-center mt-8 mb-4">
         <div className="inline-flex bg-stone-100/50 p-1 rounded-xl">
-          <button 
+          <button
             onClick={() => setActiveTab("record")}
-            disabled={isRecording}
+            disabled={isRecording || isTelehealthRecording}
             className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
-              activeTab === "record" 
-                ? "bg-white text-stone-800 shadow-sm" 
+              activeTab === "record"
+                ? "bg-white text-stone-800 shadow-sm"
                 : "text-stone-400 hover:text-stone-600"
             }`}
           >
             Live Record
           </button>
-          <button 
+          {supportsTelehealth && (
+            <button
+              onClick={() => setActiveTab("telehealth")}
+              disabled={isRecording || isTelehealthRecording}
+              className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === "telehealth"
+                  ? "bg-white text-stone-800 shadow-sm"
+                  : "text-stone-400 hover:text-stone-600"
+              }`}
+            >
+              Telehealth
+            </button>
+          )}
+          <button
             onClick={() => setActiveTab("upload")}
-            disabled={isRecording}
+            disabled={isRecording || isTelehealthRecording}
             className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
-              activeTab === "upload" 
-                ? "bg-white text-stone-800 shadow-sm" 
+              activeTab === "upload"
+                ? "bg-white text-stone-800 shadow-sm"
                 : "text-stone-400 hover:text-stone-600"
             }`}
           >
@@ -127,7 +207,15 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
         </div>
       </div>
 
-      {activeTab === "record" ? (
+      {activeTab === "telehealth" && supportsTelehealth ? (
+        <TelehealthRecordPanel
+          sessionId={sessionId}
+          onRecordingComplete={(blob) =>
+            handleUploadFile(blob, "telehealth-recording.webm", { clearBackup: true })
+          }
+          onRecordingChange={setIsTelehealthRecording}
+        />
+      ) : activeTab === "record" ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative">
           <div className="absolute inset-0 opacity-[0.02] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
           

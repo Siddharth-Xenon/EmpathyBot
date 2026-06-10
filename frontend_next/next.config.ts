@@ -2,6 +2,12 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // The /api rewrite proxies to FastAPI, whose upload-audio route blocks until
+  // Sarvam finishes transcribing (up to 900s). Next's default proxy timeout is
+  // 30s, which kills long uploads with a bare 500 while the backend keeps going.
+  experimental: {
+    proxyTimeout: 900_000,
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },

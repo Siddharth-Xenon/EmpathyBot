@@ -35,6 +35,9 @@ class TranscriptionInDB(BaseModel):
     status: TranscriptionStatus = Field(
         default=TranscriptionStatus.PENDING, description="Current status of the transcription"
     )
+    error: Optional[str] = Field(
+        default=None, description="Error message when the transcription failed"
+    )
     created_at: datetime = Field(
         default_factory=datetime.utcnow,
         description="Timestamp when the transcription record was created",
@@ -49,5 +52,6 @@ class TranscriptionResponse(BaseModel):
     provider: str = Field(..., description="The transcription provider used")
     transcript: List[TranscriptSegment] = Field(..., description="The parsed and standardized transcript segments")
     status: TranscriptionStatus = Field(..., description="Current status of the transcription")
+    error: Optional[str] = Field(default=None, description="Error message when the transcription failed")
     created_at: datetime = Field(..., description="Timestamp when the transcription record was created")
 

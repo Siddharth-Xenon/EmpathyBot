@@ -3,6 +3,10 @@ import {
     Client,
     ClientCreateRequest,
     ClientUpdateRequest,
+    ClientChatMessage,
+    ClientChatResponse,
+    ClientMemory,
+    ClientMemorySearchResult,
     Session,
     PreSessionBriefResponse
 } from '../types/api';
@@ -60,5 +64,45 @@ export const clientsService = {
         if (res.status === 204) return null;
         if (!res.ok) return null;
         return res.json();
+    },
+
+    async chatAboutClient(clientId: string, messages: ClientChatMessage[]): Promise<ClientChatResponse> {
+        return fetchClient<ClientChatResponse>(`/clients/${clientId}/chat`, {
+            method: 'POST',
+            body: JSON.stringify({ messages }),
+        });
+    },
+
+    async fetchClientMemories(clientId: string, page: number = 1, pageSize: number = 50): Promise<ClientMemory[]> {
+        const searchParams = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+        return fetchClient<ClientMemory[]>(`/clients/${clientId}/memories?${searchParams.toString()}`, {
+            method: 'GET',
+        });
+    },
+
+    async searchClientMemories(clientId: string, query: string, limit: number = 20): Promise<ClientMemorySearchResult[]> {
+        const searchParams = new URLSearchParams({ q: query, limit: String(limit) });
+        return fetchClient<ClientMemorySearchResult[]>(`/clients/${clientId}/memories/search?${searchParams.toString()}`, {
+            method: 'GET',
+        });
+    },
+
+    async updateClientMemory(clientId: string, memoryId: string, text: string): Promise<void> {
+        await fetchClient(`/clients/${clientId}/memories/${memoryId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ text }),
+        });
+    },
+
+    async deleteClientMemory(clientId: string, memoryId: string): Promise<void> {
+        await fetchClient(`/clients/${clientId}/memories/${memoryId}`, {
+            method: 'DELETE',
+        });
+    },
+
+    async deleteAllClientMemories(clientId: string): Promise<void> {
+        await fetchClient(`/clients/${clientId}/memories`, {
+            method: 'DELETE',
+        });
     }
 };

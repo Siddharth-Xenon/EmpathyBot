@@ -59,12 +59,16 @@ export interface ListSessionsResponse {
     sessions: Session[];
 }
 
+export type TranscriptionStatus = 'pending' | 'completed' | 'failed';
+
 export interface Transcription {
+    _id?: string;
     session_id: string;
     provider: string;
     transcript: TranscriptSegment[];
     raw_audio_path?: string;
     status?: string;
+    error?: string | null;
     created_at?: string;
 }
 
@@ -76,8 +80,15 @@ export interface TranscriptionResponse {
 export interface UploadAudioResponse {
     status: string;
     session_id: string;
-    provider_used: string;
-    transcript: TranscriptSegment[];
+    transcription_id: string;
+    audio_path: string;
+    provider: string;
+    transcription_status: TranscriptionStatus;
+}
+
+export interface TranscriptionStatusResponse {
+    status: string;
+    transcription: Transcription;
 }
 
 export interface RunFeatureResponse {
@@ -171,6 +182,53 @@ export interface PreSessionBrief {
 export interface PreSessionBriefResponse {
     status: string;
     brief: PreSessionBrief;
+}
+
+export interface ClientChatMessage {
+    role: 'user' | 'assistant';
+    content: string;
+}
+
+export interface ClientChatSourceSession {
+    session_id: string;
+    session_date?: string | null;
+}
+
+export interface ClientChatResponse {
+    answer: string;
+    sources: {
+        memories_used: number;
+        transcript_sessions: ClientChatSourceSession[];
+    };
+}
+
+export interface ClientMemory {
+    id: string;
+    memory: string;
+    user_id: string;
+    created_at: string;
+    updated_at: string;
+    categories?: string[] | null;
+    metadata: {
+        client_id?: string;
+        session_id?: string;
+        session_date?: string;
+        edited_by_therapist?: boolean;
+    };
+}
+
+export interface ClientMemorySearchResult {
+    id: string;
+    memory: string;
+    score: number;
+    categories?: string[] | null;
+    metadata: {
+        client_id?: string;
+        session_id?: string;
+        session_date?: string;
+        edited_by_therapist?: boolean;
+    };
+    created_at: string;
 }
 
 export interface TemplateSection {
