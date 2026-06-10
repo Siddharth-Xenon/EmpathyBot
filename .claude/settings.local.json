@@ -23,7 +23,9 @@
       "mcp__plugin_playwright_playwright__browser_navigate",
       "mcp__plugin_playwright_playwright__browser_click",
       "mcp__plugin_playwright_playwright__browser_close",
-      "PowerShell(Get-Process node -ErrorAction SilentlyContinue | Stop-Process -Force -Confirm:$false; Start-Sleep -Seconds 2; $remaining = Get-Process node -ErrorAction SilentlyContinue; if \\($remaining\\) { \"Still running: $\\($remaining.Id -join ', '\\)\" } else { \"All node processes stopped\" })"
+      "PowerShell(Get-Process node -ErrorAction SilentlyContinue | Stop-Process -Force -Confirm:$false; Start-Sleep -Seconds 2; $remaining = Get-Process node -ErrorAction SilentlyContinue; if \\($remaining\\) { \"Still running: $\\($remaining.Id -join ', '\\)\" } else { \"All node processes stopped\" })",
+      "PowerShell(git checkout -b feature/client-chat-agent)",
+      "PowerShell(cd D:\\\\project\\\\Empathy; $env:PYTHONPATH = \"D:\\\\project\\\\Empathy\"; venv\\\\Scripts\\\\python.exe -c \"from pymongo import MongoClient; from app.config import settings; from bson import ObjectId; db = MongoClient\\(settings.mongo_db_conn_str\\)['empathy']; s = db.sessions.find_one\\({'_id': ObjectId\\('6a2991073248545765dd68dd'\\)}\\); print\\('status:', s.get\\('status'\\)\\); print\\('audio:', s.get\\('audio_file_path'\\)\\); t = db.transcriptions.find_one\\({'session_id': '6a2991073248545765dd68dd'}, sort=[\\('_id', -1\\)]\\); print\\('segments:', len\\(t.get\\('transcript', []\\)\\)\\)\")"
     ]
   },
   "enabledPlugins": {

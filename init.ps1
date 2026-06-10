@@ -34,4 +34,4 @@ Write-Host "[2/2] Starting Backend (FastAPI) in this window..." -ForegroundColor
 
 Set-Location "$projectRoot"
 . "$projectRoot\venv\Scripts\Activate.ps1"
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
+uvicorn app.main:app --host 0.0.0.0 --port 8001

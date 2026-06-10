@@ -9,9 +9,17 @@ from app.config import settings
 
 class GeminiService(BaseLLM):
     def __init__(self):
-        self.client = genai.Client(
-            api_key=settings.gemini_api_key if settings.gemini_api_key else None
-        )
+        if settings.vertex_ai_enabled:
+            kwargs = {}
+            if settings.google_cloud_project:
+                kwargs["project"] = settings.google_cloud_project
+            if settings.gcp_region:
+                kwargs["location"] = settings.gcp_region
+            self.client = genai.Client(vertexai=True, **kwargs)
+        else:
+            self.client = genai.Client(
+                api_key=settings.gemini_api_key if settings.gemini_api_key else None
+            )
 
     async def chat(self, messages: List[Message], system_prompt: str) -> str:
         contents = []
