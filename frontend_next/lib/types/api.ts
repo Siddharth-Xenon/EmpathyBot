@@ -57,12 +57,16 @@ export interface ListSessionsResponse {
     sessions: Session[];
 }
 
+export type TranscriptionStatus = 'pending' | 'completed' | 'failed';
+
 export interface Transcription {
+    _id?: string;
     session_id: string;
     provider: string;
     transcript: TranscriptSegment[];
     raw_audio_path?: string;
     status?: string;
+    error?: string | null;
     created_at?: string;
 }
 
@@ -74,8 +78,15 @@ export interface TranscriptionResponse {
 export interface UploadAudioResponse {
     status: string;
     session_id: string;
-    provider_used: string;
-    transcript: TranscriptSegment[];
+    transcription_id: string;
+    audio_path: string;
+    provider: string;
+    transcription_status: TranscriptionStatus;
+}
+
+export interface TranscriptionStatusResponse {
+    status: string;
+    transcription: Transcription;
 }
 
 export interface RunFeatureResponse {

@@ -5,7 +5,6 @@ from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 from google.cloud import storage
 from typing import Optional
-import httpx
 
 from app.database import get_database
 from app.models.session import SessionCreate
@@ -147,14 +146,18 @@ async def update_session_notes(session_id: str, data: SessionNotesUpdate):
 
 @router.post(
     "/{session_id}/upload-audio",
-    summary="Upload audio and auto-transcribe",
+    status_code=202,
+    summary="Upload audio and start transcription in the background",
     description=(
-        "Uploads an audio file for the given session. The file is saved to disk, "
-        "then the configured transcription provider (Sarvam AI / Google) runs "
-        "automatically. On success, the session status transitions to `transcribed` "
-        "and the diarized transcript is stored in the `transcriptions` collection."
+        "Uploads an audio file for the given session to Google Cloud Storage, "
+        "creates a `pending` transcription record, and starts the configured "
+        "transcription provider (Sarvam AI / Google) in the background. "
+        "Returns `202 Accepted` immediately with the `transcription_id`; poll "
+        "`GET /sessions/{session_id}/transcriptions/{transcription_id}` until the "
+        "status becomes `completed` or `failed`. On success, the session status "
+        "transitions to `transcribed`."
     ),
-    response_description="Transcription result including session_id, provider used, and the full transcript.",
+    response_description="The pending transcription job: session_id, transcription_id, audio path, and provider.",
     responses={400: {"description": "Session not found or upload failed."}},
 )
 async def upload_audio(
@@ -162,19 +165,37 @@ async def upload_audio(
     file: UploadFile = File(..., description="Audio file (WAV, MP3, etc.)"),
 ):
     """
-    **Flow:** Save audio → Create transcription record → Run transcription → Store result → Update session status.
+    **Flow:** Save audio to GCS → Create `pending` transcription record → Return 202.
+    Transcription (and memory extraction) runs in the background.
     """
     service = await _get_service()
     try:
         result = await service.upload_audio(session_id, file)
-        return {"status": "success", **result}
+        return {"status": "accepted", **result}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except (httpx.ReadTimeout, httpx.ConnectTimeout, TimeoutError):
+
+
+@router.get(
+    "/{session_id}/transcriptions/{transcription_id}",
+    summary="Poll the status of a transcription job",
+    description=(
+        "Returns the transcription record for a background transcription job. "
+        "`status` is `pending` while the provider is still working, `completed` "
+        "with the full transcript on success, or `failed` with an `error` message."
+    ),
+    response_description="The transcription record including status, transcript, and error (if failed).",
+    responses={404: {"description": "Transcription not found for this session."}},
+)
+async def get_transcription_status(session_id: str, transcription_id: str):
+    service = await _get_service()
+    transcription = await service.get_transcription_status(session_id, transcription_id)
+    if not transcription:
         raise HTTPException(
-            status_code=504,
-            detail="Transcription timed out. Please try again — the audio file may be too large for current network conditions.",
+            status_code=404,
+            detail="Transcription not found for this session",
         )
+    return {"status": "success", "transcription": transcription}
 
 
 @router.post(
