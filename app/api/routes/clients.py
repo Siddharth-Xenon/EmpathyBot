@@ -157,11 +157,15 @@ async def delete_client(
 )
 async def get_client_sessions(
     client_id: str,
+    include_archived: bool = False,
     service: ClientService = Depends(get_client_service)
 ):
-    """Get all past and upcoming sessions for a specific client."""
+    """Get all past and upcoming sessions for a specific client.
+
+    Archived (soft-deleted) sessions are excluded unless `include_archived=true`.
+    """
     try:
-        return await service.get_client_sessions(client_id)
+        return await service.get_client_sessions(client_id, include_archived=include_archived)
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

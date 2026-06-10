@@ -78,6 +78,7 @@ function SessionDetailInner() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
     const [clientRiskFlags, setClientRiskFlags] = useState<string[]>([]);
+    const [archiveBusy, setArchiveBusy] = useState(false);
     const [isEditingTime, setIsEditingTime] = useState(false);
   const [editMin, setEditMin] = useState("");
   const [editSec, setEditSec] = useState("");
@@ -266,6 +267,32 @@ function SessionDetailInner() {
     }
   }
 
+  async function handleArchive() {
+    if (!sessionId || archiveBusy) return;
+    setArchiveBusy(true);
+    try {
+      const res = await sessionsService.archiveSession(sessionId);
+      setSession(res.session);
+    } catch (e) {
+      console.error("Failed to archive session:", e);
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
+
+  async function handleRestore() {
+    if (!sessionId || archiveBusy) return;
+    setArchiveBusy(true);
+    try {
+      const res = await sessionsService.restoreSession(sessionId);
+      setSession(res.session);
+    } catch (e) {
+      console.error("Failed to restore session:", e);
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
+
   async function handleSaveNotes(text: string) {
     if (!sessionId) return;
     setNotesSaving(true);
@@ -380,6 +407,28 @@ function SessionDetailInner() {
       <RecoveryBanner currentSessionId={sessionId || undefined} />
       <Header />
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 py-6 md:px-8 md:py-10 flex flex-col min-h-0">
+        {/* Archived Banner */}
+        {session.is_archived && (
+          <div className="mb-6 bg-stone-100 border border-stone-200 rounded-2xl px-6 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span className="material-symbols-outlined text-stone-500 text-[24px] mt-0.5 shrink-0">inventory_2</span>
+              <div>
+                <p className="text-sm font-semibold text-stone-700">This session is archived</p>
+                <p className="text-sm text-stone-500 mt-0.5 font-light">
+                  It is hidden from session lists. Restore it to bring it back.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={handleRestore}
+              disabled={archiveBusy}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-stone-200 text-sm font-medium text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-50 transition-colors shrink-0 disabled:opacity-50 disabled:cursor-wait"
+            >
+              <span className="material-symbols-outlined text-[16px] font-light">restore</span>
+              {archiveBusy ? "Restoring…" : "Restore Session"}
+            </button>
+          </div>
+        )}
         {/* Risk Flag Banner */}
         {clientRiskFlags.length > 0 && (
           <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl px-6 py-4 flex items-start gap-3">
@@ -397,10 +446,23 @@ function SessionDetailInner() {
         )}
         {/* Breadcrumb + Session Header */}
         <div className="mb-10 space-y-6">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-medium text-stone-400">
-            <Link className="hover:text-stone-600 transition-colors" href="/">Dashboard</Link>
-            <span className="text-stone-300">/</span>
-            <span className="text-stone-600">{session.client_name}</span>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-medium text-stone-400">
+              <Link className="hover:text-stone-600 transition-colors" href="/">Dashboard</Link>
+              <span className="text-stone-300">/</span>
+              <span className="text-stone-600">{session.client_name}</span>
+            </div>
+            {!session.is_archived && (
+              <button
+                onClick={handleArchive}
+                disabled={archiveBusy}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-stone-200 text-stone-400 hover:text-stone-600 hover:bg-stone-50 transition-colors disabled:opacity-50 disabled:cursor-wait"
+                title="Archive this session (it can be restored later)"
+              >
+                <span className="material-symbols-outlined text-[14px]">archive</span>
+                {archiveBusy ? "Archiving…" : "Archive"}
+              </button>
+            )}
           </div>
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-8">
             <div>

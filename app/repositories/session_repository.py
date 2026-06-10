@@ -20,6 +20,8 @@ class SessionRepository:
             "notes": data.notes,
             "audio_file_path": None,
             "status": "created",
+            "is_archived": False,
+            "archived_at": None,
             "created_at": datetime.utcnow(),
             "updated_at": datetime.utcnow(),
         }
@@ -32,8 +34,10 @@ class SessionRepository:
             doc["_id"] = str(doc["_id"])
         return doc
 
-    async def list_all(self, limit: int = 50) -> List[dict]:
-        cursor = self.collection.find().sort("created_at", -1).limit(limit)
+    async def list_all(self, limit: int = 50, include_archived: bool = False) -> List[dict]:
+        # $ne: True also matches legacy docs that predate the is_archived field
+        query = {} if include_archived else {"is_archived": {"$ne": True}}
+        cursor = self.collection.find(query).sort("created_at", -1).limit(limit)
         results = []
         async for doc in cursor:
             doc["_id"] = str(doc["_id"])
@@ -67,8 +71,27 @@ class SessionRepository:
         )
         return result.matched_count > 0
 
-    async def list_by_client(self, client_id: str, limit: int = 50) -> List[dict]:
-        cursor = self.collection.find({"client_id": client_id}).sort("created_at", -1).limit(limit)
+    async def set_archived(self, session_id: str, archived: bool) -> bool:
+        """Soft delete (archive) or restore a session."""
+        result = await self.collection.update_one(
+            {"_id": ObjectId(session_id)},
+            {
+                "$set": {
+                    "is_archived": archived,
+                    "archived_at": datetime.utcnow() if archived else None,
+                    "updated_at": datetime.utcnow(),
+                }
+            },
+        )
+        return result.matched_count > 0
+
+    async def list_by_client(
+        self, client_id: str, limit: int = 50, include_archived: bool = False
+    ) -> List[dict]:
+        query: dict = {"client_id": client_id}
+        if not include_archived:
+            query["is_archived"] = {"$ne": True}
+        cursor = self.collection.find(query).sort("created_at", -1).limit(limit)
         results = []
         async for doc in cursor:
             doc["_id"] = str(doc["_id"])
@@ -90,6 +113,7 @@ class SessionRepository:
                 "client_id": client_id,
                 "_id": {"$ne": ObjectId(before_session_id)},
                 "created_at": {"$lt": current["created_at"]},
+                "is_archived": {"$ne": True},
             }
         ).sort("created_at", -1).limit(1)
 

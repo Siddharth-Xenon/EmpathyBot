@@ -43,6 +43,8 @@ export interface Session {
     session_date?: string;
     notes?: string;
     audio_file_path?: string;
+    is_archived?: boolean;
+    archived_at?: string;
     created_at?: string;
     updated_at?: string;
 }
