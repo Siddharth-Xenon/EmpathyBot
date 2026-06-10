@@ -22,6 +22,7 @@ class TranscriptionRepository:
             "transcript": [],
             "raw_audio_path": raw_audio_path,
             "status": "pending",
+            "error": None,
             "created_at": datetime.utcnow(),
         }
         result = await self.collection.insert_one(doc)
@@ -35,9 +36,26 @@ class TranscriptionRepository:
         transcript_data = [t.model_dump() if hasattr(t, "model_dump") else t for t in transcript]
         result = await self.collection.update_one(
             {"_id": ObjectId(transcription_id)},
-            {"$set": {"transcript": transcript_data, "status": "completed"}},
+            {"$set": {"transcript": transcript_data, "status": "completed", "error": None}},
         )
         return result.modified_count > 0
+
+    async def mark_failed(self, transcription_id: str, error: str) -> bool:
+        result = await self.collection.update_one(
+            {"_id": ObjectId(transcription_id)},
+            {"$set": {"status": "failed", "error": error}},
+        )
+        return result.modified_count > 0
+
+    async def get_by_id(self, transcription_id: str) -> Optional[dict]:
+        try:
+            oid = ObjectId(transcription_id)
+        except Exception:
+            return None
+        doc = await self.collection.find_one({"_id": oid})
+        if doc:
+            doc["_id"] = str(doc["_id"])
+        return doc
 
     async def update_segment_text(
         self, session_id: str, segment_id: str, new_text: str
