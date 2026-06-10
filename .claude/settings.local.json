@@ -23,7 +23,11 @@
       "mcp__plugin_playwright_playwright__browser_navigate",
       "mcp__plugin_playwright_playwright__browser_click",
       "mcp__plugin_playwright_playwright__browser_close",
-      "PowerShell(Get-Process node -ErrorAction SilentlyContinue | Stop-Process -Force -Confirm:$false; Start-Sleep -Seconds 2; $remaining = Get-Process node -ErrorAction SilentlyContinue; if \\($remaining\\) { \"Still running: $\\($remaining.Id -join ', '\\)\" } else { \"All node processes stopped\" })"
+      "PowerShell(Get-Process node -ErrorAction SilentlyContinue | Stop-Process -Force -Confirm:$false; Start-Sleep -Seconds 2; $remaining = Get-Process node -ErrorAction SilentlyContinue; if \\($remaining\\) { \"Still running: $\\($remaining.Id -join ', '\\)\" } else { \"All node processes stopped\" })",
+      "Bash(git commit -m ' *)",
+      "Bash(git merge *)",
+      "PowerShell(git add .claude/settings.local.json)",
+      "PowerShell(git commit --no-edit)"
     ]
   },
   "enabledPlugins": {
