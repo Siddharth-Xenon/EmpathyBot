@@ -36,6 +36,8 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
     const [brief, setBrief] = useState<PreSessionBrief | null>(null);
     const [briefLoading, setBriefLoading] = useState(false);
     const [briefRefreshing, setBriefRefreshing] = useState(false);
+    const [showArchived, setShowArchived] = useState(false);
+    const [archiveBusyId, setArchiveBusyId] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<"sessions" | "memory" | "chat">("sessions");
 
     useEffect(() => {
@@ -44,7 +46,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                 setIsLoading(true);
                 const [clientData, sessionsData] = await Promise.all([
                     clientsService.fetchClientDetails(clientId),
-                    clientsService.fetchClientSessions(clientId).catch(() => [])
+                    clientsService.fetchClientSessions(clientId, showArchived).catch(() => [])
                 ]);
                 setClient(clientData);
                 setSessions(sessionsData);
@@ -55,7 +57,47 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
             }
         }
         loadClientData();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [clientId]);
+
+    const refreshSessions = async (includeArchived: boolean) => {
+        try {
+            const sessionsData = await clientsService.fetchClientSessions(clientId, includeArchived);
+            setSessions(sessionsData);
+        } catch { /* keep current list on failure */ }
+    };
+
+    const handleToggleArchived = async () => {
+        const next = !showArchived;
+        setShowArchived(next);
+        await refreshSessions(next);
+    };
+
+    const handleArchiveSession = async (sessionId: string) => {
+        if (archiveBusyId) return;
+        setArchiveBusyId(sessionId);
+        try {
+            await sessionsService.archiveSession(sessionId);
+            await refreshSessions(showArchived);
+        } catch (error) {
+            console.error("Failed to archive session:", error);
+        } finally {
+            setArchiveBusyId(null);
+        }
+    };
+
+    const handleRestoreSession = async (sessionId: string) => {
+        if (archiveBusyId) return;
+        setArchiveBusyId(sessionId);
+        try {
+            await sessionsService.restoreSession(sessionId);
+            await refreshSessions(showArchived);
+        } catch (error) {
+            console.error("Failed to restore session:", error);
+        } finally {
+            setArchiveBusyId(null);
+        }
+    };
 
     useEffect(() => {
         if (!clientId) return;
@@ -332,10 +374,23 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                                 />
                             </div>
                             {activeTab === "sessions" && (
-                                <button onClick={() => setIsSessionModalOpen(true)} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all transform active:scale-95">
-                                    <span className="material-symbols-outlined text-[18px] font-light">add</span>
-                                    Log Session
-                                </button>
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        onClick={handleToggleArchived}
+                                        className={`flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl transition-all ${showArchived
+                                            ? 'bg-stone-100 text-stone-700 border border-stone-200'
+                                            : 'bg-white text-stone-400 border border-stone-100 hover:text-stone-600 hover:border-stone-200'
+                                            }`}
+                                        title={showArchived ? "Hide archived sessions" : "Show archived sessions"}
+                                    >
+                                        <span className="material-symbols-outlined text-[18px] font-light">inventory_2</span>
+                                        {showArchived ? 'Hide Archived' : 'Show Archived'}
+                                    </button>
+                                    <button onClick={() => setIsSessionModalOpen(true)} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all transform active:scale-95">
+                                        <span className="material-symbols-outlined text-[18px] font-light">add</span>
+                                        Log Session
+                                    </button>
+                                </div>
                             )}
                         </div>
 
@@ -358,38 +413,73 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                                 {sessions.map((session) => (
                                     <div key={session._id} className="relative">
                                         <div className="absolute -left-[30px] md:-left-[38px] top-1 rounded-full p-1 bg-white border border-stone-100 shadow-sm">
-                                            <div className={`size-3 rounded-full ${session.status === 'completed' ? 'bg-blue-300' : session.status === 'transcribed' ? 'bg-sage-green' : 'bg-stone-300'}`}></div>
+                                            <div className={`size-3 rounded-full ${session.is_archived ? 'bg-stone-200' : session.status === 'completed' ? 'bg-blue-300' : session.status === 'transcribed' ? 'bg-sage-green' : 'bg-stone-300'}`}></div>
                                         </div>
-                                        <div className="bg-stone-50 hover:bg-white rounded-2xl p-6 transition-all duration-300 border border-transparent hover:border-stone-100 hover:shadow-subtle group">
+                                        <div className={`rounded-2xl p-6 transition-all duration-300 border group ${session.is_archived
+                                            ? 'bg-stone-50/50 border-dashed border-stone-200 opacity-70 hover:opacity-100'
+                                            : 'bg-stone-50 hover:bg-white border-transparent hover:border-stone-100 hover:shadow-subtle'
+                                            }`}>
                                             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 mb-4">
                                                 <div>
                                                     <div className="flex items-center gap-3 mb-2">
                                                         <h4 className="text-lg font-medium text-stone-800">
                                                             {session.session_date ? format(parseISO(session.session_date), 'MMMM d, yyyy') : 'No Date Logged'}
                                                         </h4>
-                                                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-widest ${session.status === 'completed'
-                                                            ? 'bg-blue-mist text-blue-text'
-                                                            : session.status === 'transcribed'
-                                                                ? 'bg-sage-light text-sage-text'
-                                                                : 'bg-sand-light text-sand-text'
-                                                            }`}>
-                                                            {session.status || 'Pending'}
-                                                        </span>
+                                                        {session.is_archived ? (
+                                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-widest bg-stone-100 text-stone-500 border border-stone-200">
+                                                                <span className="material-symbols-outlined text-[12px]">inventory_2</span>
+                                                                Archived
+                                                            </span>
+                                                        ) : (
+                                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-widest ${session.status === 'completed'
+                                                                ? 'bg-blue-mist text-blue-text'
+                                                                : session.status === 'transcribed'
+                                                                    ? 'bg-sage-light text-sage-text'
+                                                                    : 'bg-sand-light text-sand-text'
+                                                                }`}>
+                                                                {session.status || 'Pending'}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                     <div className="flex items-center gap-2 text-stone-400 text-xs font-light">
                                                         <span className="material-symbols-outlined text-[14px]">schedule</span>
                                                         <span>{session.session_date ? format(parseISO(session.session_date), 'h:mm a') : 'TBD'}</span>
                                                     </div>
                                                 </div>
-                                                <Link
-                                                    href={`/session?id=${session._id}`}
-                                                    className="inline-flex items-center gap-2 px-4 py-2 bg-white lg:bg-transparent border lg:border-none border-stone-200 text-sm font-medium text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100 transition-colors shrink-0"
-                                                >
-                                                    {session.status === 'completed' ? 'View Details' : 'Open Workspace'}
-                                                    <span className="material-symbols-outlined text-[16px] font-light group-hover:translate-x-0.5 transition-transform">
-                                                        arrow_forward
-                                                    </span>
-                                                </Link>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    {session.is_archived ? (
+                                                        <button
+                                                            onClick={() => handleRestoreSession(session._id)}
+                                                            disabled={archiveBusyId === session._id}
+                                                            className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-stone-200 text-sm font-medium text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100 transition-colors disabled:opacity-50 disabled:cursor-wait"
+                                                        >
+                                                            <span className="material-symbols-outlined text-[16px] font-light">restore</span>
+                                                            {archiveBusyId === session._id ? 'Restoring…' : 'Restore'}
+                                                        </button>
+                                                    ) : (
+                                                        <>
+                                                            <button
+                                                                onClick={() => handleArchiveSession(session._id)}
+                                                                disabled={archiveBusyId === session._id}
+                                                                className="p-2 text-stone-300 hover:text-stone-600 rounded-lg hover:bg-stone-100 transition-colors disabled:opacity-50 disabled:cursor-wait opacity-0 group-hover:opacity-100 focus:opacity-100"
+                                                                title="Archive session"
+                                                            >
+                                                                <span className="material-symbols-outlined text-[18px] font-light">
+                                                                    {archiveBusyId === session._id ? 'hourglass_empty' : 'archive'}
+                                                                </span>
+                                                            </button>
+                                                            <Link
+                                                                href={`/session?id=${session._id}`}
+                                                                className="inline-flex items-center gap-2 px-4 py-2 bg-white lg:bg-transparent border lg:border-none border-stone-200 text-sm font-medium text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100 transition-colors shrink-0"
+                                                            >
+                                                                {session.status === 'completed' ? 'View Details' : 'Open Workspace'}
+                                                                <span className="material-symbols-outlined text-[16px] font-light group-hover:translate-x-0.5 transition-transform">
+                                                                    arrow_forward
+                                                                </span>
+                                                            </Link>
+                                                        </>
+                                                    )}
+                                                </div>
                                             </div>
                                             {session.notes && (
                                                 <div className="mt-4 pt-4 border-t border-stone-200">

@@ -63,10 +63,24 @@ class SessionService:
         session = await self.session_repo.get_by_id(session_id)
         return session
 
-    async def list_sessions(self) -> List[Dict[str, Any]]:
-        return await self.session_repo.list_all()
+    async def list_sessions(self, include_archived: bool = False) -> List[Dict[str, Any]]:
+        return await self.session_repo.list_all(include_archived=include_archived)
 
     async def get_session(self, session_id: str) -> Dict[str, Any] | None:
+        return await self.session_repo.get_by_id(session_id)
+
+    async def archive_session(self, session_id: str) -> Dict[str, Any]:
+        """Soft delete a session. It is hidden from lists but can be restored."""
+        archived = await self.session_repo.set_archived(session_id, True)
+        if not archived:
+            raise ValueError(f"Session {session_id} not found")
+        return await self.session_repo.get_by_id(session_id)
+
+    async def restore_session(self, session_id: str) -> Dict[str, Any]:
+        """Restore a previously archived session."""
+        restored = await self.session_repo.set_archived(session_id, False)
+        if not restored:
+            raise ValueError(f"Session {session_id} not found")
         return await self.session_repo.get_by_id(session_id)
 
     async def get_transcript(self, session_id: str) -> Dict[str, Any] | None:

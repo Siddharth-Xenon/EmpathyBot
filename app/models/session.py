@@ -18,6 +18,8 @@ class SessionInDB(BaseModel):
     notes: Optional[str] = None
     audio_file_path: Optional[str] = None
     status: str = "created"
+    is_archived: bool = False
+    archived_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
@@ -32,6 +34,8 @@ class SessionResponse(BaseModel):
     notes: Optional[str] = None
     audio_file_path: Optional[str] = None
     status: str
+    is_archived: bool = False
+    archived_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
     

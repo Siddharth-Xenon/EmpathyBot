@@ -76,14 +76,14 @@ class ClientService:
 
         return deleted
         
-    async def get_client_sessions(self, client_id: str) -> List[Dict[str, Any]]:
+    async def get_client_sessions(
+        self, client_id: str, include_archived: bool = False
+    ) -> List[Dict[str, Any]]:
         """Get all sessions associated with a specific client."""
-        # This will be implemented fully once session_repository is modified
-        # For now, it's a placeholder struct that will use the new repo method
         client = await self.get_client(client_id)
         if not client:
             raise ValueError(f"Client {client_id} not found")
-            
-        if hasattr(self.session_repo, 'list_by_client'):
-            return await self.session_repo.list_by_client(client_id)
-        return []
+
+        return await self.session_repo.list_by_client(
+            client_id, include_archived=include_archived
+        )

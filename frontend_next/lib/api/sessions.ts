@@ -20,9 +20,22 @@ export const sessionsService = {
         });
     },
 
-    async listSessions(): Promise<ListSessionsResponse> {
-        return fetchClient<ListSessionsResponse>('/sessions/', {
+    async listSessions(includeArchived: boolean = false): Promise<ListSessionsResponse> {
+        const query = includeArchived ? '?include_archived=true' : '';
+        return fetchClient<ListSessionsResponse>(`/sessions/${query}`, {
             method: 'GET',
+        });
+    },
+
+    async archiveSession(sessionId: string): Promise<SessionResponse> {
+        return fetchClient<SessionResponse>(`/sessions/${sessionId}`, {
+            method: 'DELETE',
+        });
+    },
+
+    async restoreSession(sessionId: string): Promise<SessionResponse> {
+        return fetchClient<SessionResponse>(`/sessions/${sessionId}/restore`, {
+            method: 'POST',
         });
     },
 

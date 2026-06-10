@@ -51,8 +51,9 @@ export const clientsService = {
         });
     },
 
-    async fetchClientSessions(clientId: string): Promise<Session[]> {
-        return fetchClient<Session[]>(`/clients/${clientId}/sessions`, {
+    async fetchClientSessions(clientId: string, includeArchived: boolean = false): Promise<Session[]> {
+        const query = includeArchived ? '?include_archived=true' : '';
+        return fetchClient<Session[]>(`/clients/${clientId}/sessions${query}`, {
             method: 'GET',
         });
     },

@@ -48,12 +48,20 @@ async def create_session(data: SessionCreate):
 @router.get(
     "/",
     summary="List all therapy sessions",
-    description="Returns the most recent 50 therapy sessions, sorted by creation date (newest first).",
+    description=(
+        "Returns the most recent 50 therapy sessions, sorted by creation date (newest first). "
+        "Archived sessions are excluded unless `include_archived=true`."
+    ),
     response_description="A list of session objects.",
 )
-async def list_sessions():
+async def list_sessions(
+    include_archived: bool = Query(
+        default=False,
+        description="Include archived (soft-deleted) sessions in the result.",
+    ),
+):
     service = await _get_service()
-    sessions = await service.list_sessions()
+    sessions = await service.list_sessions(include_archived=include_archived)
     return {"status": "success", "sessions": sessions}
 
 
@@ -79,6 +87,39 @@ async def get_session(
     return {"status": "success", "session": session}
 
 
+@router.delete(
+    "/{session_id}",
+    summary="Archive a therapy session (soft delete)",
+    description=(
+        "Soft deletes a session by marking it as archived. The session and its "
+        "transcript/artifacts are kept and it can be restored later via the restore endpoint."
+    ),
+    response_description="The archived session object.",
+    responses={404: {"description": "Session not found."}},
+)
+async def archive_session(session_id: str):
+    service = await _get_service()
+    try:
+        session = await service.archive_session(session_id)
+        return {"status": "success", "session": session}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post(
+    "/{session_id}/restore",
+    summary="Restore an archived therapy session",
+    description="Restores a previously archived (soft-deleted) session so it appears in lists again.",
+    response_description="The restored session object.",
+    responses={404: {"description": "Session not found."}},
+)
+async def restore_session(session_id: str):
+    service = await _get_service()
+    try:
+        session = await service.restore_session(session_id)
+        return {"status": "success", "session": session}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 
