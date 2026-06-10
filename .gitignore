@@ -40,3 +40,4 @@ coverage/
 
 ui
 .claude
+.playwright-mcp/

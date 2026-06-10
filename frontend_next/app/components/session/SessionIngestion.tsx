@@ -1,19 +1,30 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { transcribeService } from "../../../lib/api/transcribe";
-import { AudioRecorder, getSavedRecording, clearSavedRecording } from "../../../lib/audioRecorder";
+import { AudioRecorder, clearSavedRecording } from "../../../lib/audioRecorder";
+import { isTelehealthRecordingSupported } from "../../../lib/telehealthRecorder";
+import { TelehealthRecordPanel } from "./TelehealthRecordPanel";
 
 export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: string; onUploadComplete: () => void }) {
-  const [activeTab, setActiveTab] = useState<"record" | "upload">("record");
+  const [activeTab, setActiveTab] = useState<"record" | "telehealth" | "upload">("record");
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
-  
+
   // Recording state
   const [recorder, setRecorder] = useState<AudioRecorder | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
+  const [isTelehealthRecording, setIsTelehealthRecording] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Browser capability never changes during a session; the server snapshot
+  // is false so SSR and the first client render match.
+  const supportsTelehealth = useSyncExternalStore(
+    () => () => {},
+    isTelehealthRecordingSupported,
+    () => false
+  );
 
   // Timer effect
   useEffect(() => {
@@ -32,12 +43,22 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  const handleUploadFile = async (file: File | Blob, filename: string = "recording.webm") => {
+  const handleUploadFile = async (
+    file: File | Blob,
+    filename: string = "recording.webm",
+    options: { clearBackup?: boolean } = {}
+  ) => {
     if (!file || isUploading) return;
     setIsUploading(true);
     try {
       const uploadFile = new File([file], filename, { type: file.type });
       await transcribeService.uploadSessionAudio(sessionId, uploadFile);
+      // Clear the IndexedDB backup only after a confirmed upload, and before
+      // onUploadComplete reloads the page — otherwise the RecoveryBanner
+      // resurrects an already-uploaded recording.
+      if (options.clearBackup) {
+        await clearSavedRecording(sessionId);
+      }
       onUploadComplete();
     } catch (e: any) {
       console.error("Upload failed", e);
@@ -65,12 +86,10 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
       const blob = await recorder.stop();
       setIsRecording(false);
       setRecorder(null);
-      
-      // Upload immediately upon stopping
-      await handleUploadFile(blob, "live-recording.webm");
-      
-      // Clean up the backup since upload started/succeeded
-      await clearSavedRecording(sessionId);
+
+      // Upload immediately upon stopping; the IndexedDB backup is cleared
+      // inside handleUploadFile only if the upload succeeds.
+      await handleUploadFile(blob, "live-recording.webm", { clearBackup: true });
     } catch (e) {
       console.error("Failed to stop or upload recording", e);
       setIsRecording(false);
@@ -102,23 +121,36 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
     <div className="flex-1 flex flex-col min-h-[500px]">
       <div className="flex justify-center mt-8 mb-4">
         <div className="inline-flex bg-stone-100/50 p-1 rounded-xl">
-          <button 
+          <button
             onClick={() => setActiveTab("record")}
-            disabled={isRecording}
+            disabled={isRecording || isTelehealthRecording}
             className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
-              activeTab === "record" 
-                ? "bg-white text-stone-800 shadow-sm" 
+              activeTab === "record"
+                ? "bg-white text-stone-800 shadow-sm"
                 : "text-stone-400 hover:text-stone-600"
             }`}
           >
             Live Record
           </button>
-          <button 
+          {supportsTelehealth && (
+            <button
+              onClick={() => setActiveTab("telehealth")}
+              disabled={isRecording || isTelehealthRecording}
+              className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === "telehealth"
+                  ? "bg-white text-stone-800 shadow-sm"
+                  : "text-stone-400 hover:text-stone-600"
+              }`}
+            >
+              Telehealth
+            </button>
+          )}
+          <button
             onClick={() => setActiveTab("upload")}
-            disabled={isRecording}
+            disabled={isRecording || isTelehealthRecording}
             className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
-              activeTab === "upload" 
-                ? "bg-white text-stone-800 shadow-sm" 
+              activeTab === "upload"
+                ? "bg-white text-stone-800 shadow-sm"
                 : "text-stone-400 hover:text-stone-600"
             }`}
           >
@@ -127,7 +159,15 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
         </div>
       </div>
 
-      {activeTab === "record" ? (
+      {activeTab === "telehealth" && supportsTelehealth ? (
+        <TelehealthRecordPanel
+          sessionId={sessionId}
+          onRecordingComplete={(blob) =>
+            handleUploadFile(blob, "telehealth-recording.webm", { clearBackup: true })
+          }
+          onRecordingChange={setIsTelehealthRecording}
+        />
+      ) : activeTab === "record" ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative">
           <div className="absolute inset-0 opacity-[0.02] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
           

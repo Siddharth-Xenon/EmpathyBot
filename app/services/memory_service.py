@@ -166,6 +166,32 @@ class MemoryService:
         )
         return results.get("results", results) if isinstance(results, dict) else results
 
+    async def update_memory(self, memory_id: str, text: str) -> Dict[str, Any]:
+        """
+        Overwrite a memory's text with a therapist-provided correction.
+
+        The memory keeps its ID and session provenance metadata, and is
+        flagged with edited_by_therapist so the UI can distinguish human
+        corrections from mem0's own automatic consolidation (which also
+        bumps updated_at).
+
+        Args:
+            memory_id: The mem0-assigned memory ID.
+            text: The corrected memory text.
+
+        Returns:
+            The updated memory from mem0.
+        """
+        existing = await self.client.get(memory_id=memory_id)
+        metadata = dict(existing.get("metadata") or {})
+        metadata["edited_by_therapist"] = True
+
+        result = await self.client.update(
+            memory_id=memory_id, text=text, metadata=metadata
+        )
+        logger.info("Updated memory %s", memory_id)
+        return result
+
     async def delete_memory(self, memory_id: str) -> Dict[str, Any]:
         """
         Delete a single memory by its mem0 ID.

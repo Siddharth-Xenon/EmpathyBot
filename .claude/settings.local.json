@@ -11,7 +11,22 @@
       "Bash(git switch *)",
       "Bash(git ls-tree *)",
       "Bash(npx tsc *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(./venv/Scripts/python.exe -c ' *)",
+      "Bash(npm run *)",
+      "PowerShell(Get-Process node -ErrorAction SilentlyContinue)",
+      "Bash(netstat -ano)",
+      "PowerShell(Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Select-Object ProcessId, @{N='Cmd';E={$_.CommandLine.Substring\\(0, [Math]::Min\\(160, $_.CommandLine.Length\\)\\)}} | Format-List)",
+      "mcp__plugin_playwright_playwright__browser_take_screenshot",
+      "Bash(curl -s -X PUT \"http://127.0.0.1:8001/clients/69abe2b59fbc5530394d5058/memories/4a770478-7fac-4412-bda5-2d89f2938dbe\" -H \"Content-Type: application/json\" -d '{\"text\": \"Jeff plans to work on his social anxiety with therapy and will have a follow-up session in about a week.\"}')",
+      "Bash(curl -s \"http://127.0.0.1:8001/clients/69abe2b59fbc5530394d5058/memories?page=1&page_size=50\")",
+      "mcp__plugin_playwright_playwright__browser_navigate",
+      "mcp__plugin_playwright_playwright__browser_click",
+      "mcp__plugin_playwright_playwright__browser_close",
+      "PowerShell(Get-Process node -ErrorAction SilentlyContinue | Stop-Process -Force -Confirm:$false; Start-Sleep -Seconds 2; $remaining = Get-Process node -ErrorAction SilentlyContinue; if \\($remaining\\) { \"Still running: $\\($remaining.Id -join ', '\\)\" } else { \"All node processes stopped\" })"
     ]
+  },
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true
   }
 }

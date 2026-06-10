@@ -42,6 +42,7 @@ All API endpoints are **already implemented and deployed**. No backend changes n
 | `/clients/{id}/memories` | GET | List all memories (paginated) | ✅ Done |
 | `/clients/{id}/memories/search?q=...` | GET | Semantic vector search | ✅ Done |
 | `/clients/{id}/memories/{memory_id}` | DELETE | Delete a single memory | ✅ Done |
+| `/clients/{id}/memories/{memory_id}` | PUT | Correct a memory's text (sets `metadata.edited_by_therapist`) | ✅ Done |
 | `/clients/{id}/memories` | DELETE | Delete all memories for client | ✅ Done |
 
 Response shapes (already defined in `app/models/memory.py`):
@@ -180,8 +181,8 @@ The client profile page (`/clients/[id]/page.tsx`) currently has a left sidebar 
 
 ## Out of Scope (V1)
 
-- Memory editing (therapist can only delete, not rewrite — this avoids a secondary source-of-truth problem)
-- Memory categorization / tagging (e.g., "medication", "family", "risk" — useful but deferred)
+- ~~Memory editing~~ — **pulled into scope (June 2026)**: real extracted data showed wrong-client contamination and subtly-wrong facts where delete-only is too blunt. Edits go straight to mem0 via PUT and are flagged `edited_by_therapist` in metadata so corrections are distinguishable from mem0's automatic consolidation.
+- ~~Memory categorization~~ — mem0 auto-assigns categories (family, health, etc.); the UI surfaces them as filter chips for free.
 - Memory export (e.g., "download all memories as PDF for case review")
 - Memory creation from UI (memories are only extracted from transcripts, not manually entered — keeps the source clean)
 - Undo for "Delete All" (this is a destructive action with modal confirmation; no undo)
