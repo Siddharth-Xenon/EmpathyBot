@@ -1,9 +1,10 @@
 from fastapi.testclient import TestClient
 from app.main import app
 from app.api.dependencies import get_llm_service
-from app.services.base_llm import BaseLLM
-from typing import List
+from app.services.llm.base_llm import BaseLLM
+from typing import List, Type, Optional
 from app.schemas.chat import Message
+from pydantic import BaseModel
 
 client = TestClient(app)
 
@@ -17,6 +18,15 @@ def test_health_check():
 class MockLLMService(BaseLLM):
     async def chat(self, messages: List[Message], system_prompt: str) -> str:
         return "This is a mocked response."
+
+    async def generate_structured(
+        self,
+        prompt: str,
+        schema: Type[BaseModel],
+        system_prompt: Optional[str] = None,
+        temperature: float = 0.2,
+    ) -> BaseModel:
+        raise NotImplementedError("MockLLMService.generate_structured is not implemented")
 
 
 app.dependency_overrides[get_llm_service] = MockLLMService
