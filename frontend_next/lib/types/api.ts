@@ -171,6 +171,35 @@ export interface PreSessionBriefResponse {
     brief: PreSessionBrief;
 }
 
+export interface ClientMemory {
+    id: string;
+    memory: string;
+    user_id: string;
+    created_at: string;
+    updated_at: string;
+    categories?: string[] | null;
+    metadata: {
+        client_id?: string;
+        session_id?: string;
+        session_date?: string;
+        edited_by_therapist?: boolean;
+    };
+}
+
+export interface ClientMemorySearchResult {
+    id: string;
+    memory: string;
+    score: number;
+    categories?: string[] | null;
+    metadata: {
+        client_id?: string;
+        session_id?: string;
+        session_date?: string;
+        edited_by_therapist?: boolean;
+    };
+    created_at: string;
+}
+
 export interface TemplateSection {
     title: string;
     instructions?: string;

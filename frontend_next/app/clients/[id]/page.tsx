@@ -9,6 +9,7 @@ import { sessionsService } from "../../../lib/api/sessions";
 import type { Client, Session, SessionCreateRequest, ClientCreateRequest, PreSessionBrief } from "../../../lib/types/api";
 import { SessionForm } from "../../components/clients/SessionForm";
 import { ClientForm } from "../../components/clients/ClientForm";
+import { ClientMemoryTab } from "../../components/clients/ClientMemoryTab";
 import PreSessionBriefCard, { PreSessionBriefSkeleton } from "../../components/session/PreSessionBriefCard";
 
 const RISK_FLAG_LABELS: Record<string, { label: string; color: string }> = {
@@ -34,6 +35,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
     const [brief, setBrief] = useState<PreSessionBrief | null>(null);
     const [briefLoading, setBriefLoading] = useState(false);
     const [briefRefreshing, setBriefRefreshing] = useState(false);
+    const [activeTab, setActiveTab] = useState<"sessions" | "memory">("sessions");
 
     useEffect(() => {
         async function loadClientData() {
@@ -305,20 +307,34 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                         </div>
                     )}
 
-                    {/* Session History Container */}
+                    {/* Session History / Clinical Memory Container */}
                     <div className="bg-white rounded-3xl p-5 md:p-8 lg:p-10 shadow-subtle border border-stone-100 min-h-[600px]">
                         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 pb-6 border-b border-stone-100">
-                            <div>
-                                <h2 className="text-2xl font-light text-stone-800 mb-2">Session History</h2>
-                                <p className="text-stone-500 font-light text-sm">Review past clinical notes and transcripts.</p>
+                            <div className="flex items-center gap-2">
+                                <TabButton
+                                    label="Session History"
+                                    icon="history"
+                                    active={activeTab === "sessions"}
+                                    onClick={() => setActiveTab("sessions")}
+                                />
+                                <TabButton
+                                    label="Clinical Memory"
+                                    icon="psychology"
+                                    active={activeTab === "memory"}
+                                    onClick={() => setActiveTab("memory")}
+                                />
                             </div>
-                            <button onClick={() => setIsSessionModalOpen(true)} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all transform active:scale-95">
-                                <span className="material-symbols-outlined text-[18px] font-light">add</span>
-                                Log Session
-                            </button>
+                            {activeTab === "sessions" && (
+                                <button onClick={() => setIsSessionModalOpen(true)} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all transform active:scale-95">
+                                    <span className="material-symbols-outlined text-[18px] font-light">add</span>
+                                    Log Session
+                                </button>
+                            )}
                         </div>
 
-                        {sessions.length === 0 ? (
+                        {activeTab === "memory" ? (
+                            <ClientMemoryTab clientId={clientId} />
+                        ) : sessions.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-20 text-center border-2 border-dashed border-stone-100 rounded-2xl bg-stone-50/50">
                                 <div className="size-16 bg-white rounded-full shadow-sm flex items-center justify-center mb-6 text-stone-300">
                                     <span className="material-symbols-outlined text-[32px] font-light">folder_open</span>
@@ -434,6 +450,21 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
             )}
         </main>
     )
+}
+
+function TabButton({ label, icon, active, onClick }: { label: string; icon: string; active: boolean; onClick: () => void }) {
+    return (
+        <button
+            onClick={onClick}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${active
+                ? "bg-stone-800 text-stone-50 shadow-subtle"
+                : "text-stone-400 hover:text-stone-600 hover:bg-stone-50"
+                }`}
+        >
+            <span className="material-symbols-outlined text-[18px] font-light">{icon}</span>
+            {label}
+        </button>
+    );
 }
 
 function ProfileField({ icon, label, value }: { icon: string; label: string; value?: string | null }) {

@@ -9,7 +9,13 @@
  * picker, and the therapist must tick "Share tab audio" in that dialog. If
  * they forget, `start()` throws `TabAudioNotSharedError` so the UI can re-
  * prompt with a clear message.
+ *
+ * While recording, the merged blob is backed up to IndexedDB every 10 seconds
+ * (same resilience loop as `AudioRecorder`), so a tab crash mid-call loses at
+ * most the last few seconds. The RecoveryBanner picks up orphaned backups.
  */
+
+import { saveRecordingToIDB } from "./audioRecorder";
 
 export class TabAudioNotSharedError extends Error {
   constructor() {
@@ -28,6 +34,9 @@ export class TelehealthRecorder {
   private chunks: Blob[] = [];
   private mimeType = 'audio/webm';
   private state: RecorderState = 'idle';
+  private saveInterval: ReturnType<typeof setInterval> | null = null;
+
+  constructor(private sessionId: string) {}
 
   private onStopCb: ((blob: Blob) => void) | null = null;
   private onDisplayEndedCb: (() => void) | null = null;
@@ -108,10 +117,16 @@ export class TelehealthRecorder {
     recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) this.chunks.push(e.data);
     };
-    recorder.onstop = () => {
+    recorder.onstop = async () => {
       const blob = new Blob(this.chunks, { type: this.mimeType });
       this.cleanupStreams();
       this.state = 'stopped';
+      // Final backup in case the browser dies during the upload that follows.
+      try {
+        await saveRecordingToIDB(this.sessionId, blob);
+      } catch (err) {
+        console.error('Failed to backup telehealth recording to IndexedDB:', err);
+      }
       this.onStopCb?.(blob);
     };
     recorder.onerror = (event) => {
@@ -131,6 +146,15 @@ export class TelehealthRecorder {
 
     recorder.start(5000);
     this.state = 'recording';
+
+    this.saveInterval = setInterval(() => {
+      if (this.chunks.length > 0) {
+        const backup = new Blob(this.chunks, { type: this.mimeType });
+        saveRecordingToIDB(this.sessionId, backup).catch((err) =>
+          console.error('Failed to backup telehealth recording to IndexedDB:', err)
+        );
+      }
+    }, 10000);
   }
 
   stop(): void {
@@ -147,6 +171,10 @@ export class TelehealthRecorder {
   }
 
   private cleanupStreams() {
+    if (this.saveInterval) {
+      clearInterval(this.saveInterval);
+      this.saveInterval = null;
+    }
     this.micStream?.getTracks().forEach((t) => t.stop());
     this.displayStream?.getTracks().forEach((t) => t.stop());
     if (this.audioContext && this.audioContext.state !== 'closed') {

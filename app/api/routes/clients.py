@@ -6,7 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.config import settings
 from app.database import get_database
 from app.models.client import ClientCreate, ClientResponse, ClientUpdate
-from app.models.memory import MemoryResponse, MemorySearchResponse
+from app.models.memory import (
+    MemoryResponse,
+    MemorySearchResponse,
+    MemoryUpdateRequest,
+)
 from app.services.client_service import ClientService
 
 logger = logging.getLogger(__name__)
@@ -289,6 +293,45 @@ async def search_client_memories(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Memory search failed: {str(e)}",
+        )
+
+
+@router.put(
+    "/{client_id}/memories/{memory_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Correct a memory's text",
+    description=(
+        "Overwrite the text of a single memory with a therapist-provided "
+        "correction. The memory keeps its ID and session provenance."
+    ),
+)
+async def update_client_memory(
+    client_id: str,
+    memory_id: str,
+    data: MemoryUpdateRequest,
+    service: ClientService = Depends(get_client_service),
+):
+    """Correct one memory's text for this client."""
+    _require_mem0_enabled()
+
+    client = await service.get_client(client_id)
+    if not client:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client with ID {client_id} not found",
+        )
+
+    try:
+        from app.services.memory_service import MemoryService
+
+        memory_service = MemoryService()
+        await memory_service.update_memory(memory_id=memory_id, text=data.text)
+        return {"status": "success", "message": f"Memory {memory_id} updated"}
+    except Exception as e:
+        logger.error("Failed to update memory %s: %s", memory_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to update memory: {str(e)}",
         )
 
 
