@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.config import settings
 from app.database import get_database
 from app.models.client import ClientCreate, ClientResponse, ClientUpdate
+from app.models.client_chat import ClientChatRequest, ClientChatResponse
 from app.models.memory import (
     MemoryResponse,
     MemorySearchResponse,
@@ -202,6 +203,45 @@ async def get_pre_session_brief(
         return Response(status_code=204)
 
     return {"status": "success", "brief": brief.model_dump()}
+
+
+@router.post(
+    "/{client_id}/chat",
+    response_model=ClientChatResponse,
+    summary="Ask the AI about this client",
+    description=(
+        "RAG chat agent scoped to one client. Answers the psychologist's "
+        "questions grounded in the client profile, mem0 memories (semantic "
+        "search on the question), and recent session transcripts."
+    ),
+)
+async def chat_about_client(
+    client_id: str,
+    data: ClientChatRequest,
+):
+    """Answer a question about this client, grounded in their record."""
+    from app.services.client_chat_service import ClientChatService
+
+    db = await get_database()
+    chat_service = ClientChatService(db)
+    try:
+        return await chat_service.chat(client_id=client_id, messages=data.messages)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+                if "not found" in detail
+                else status.HTTP_400_BAD_REQUEST
+            ),
+            detail=detail,
+        )
+    except Exception as e:
+        logger.error("Client chat failed for client %s: %s", client_id, e)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Chat generation failed: {str(e)}",
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -171,6 +171,24 @@ export interface PreSessionBriefResponse {
     brief: PreSessionBrief;
 }
 
+export interface ClientChatMessage {
+    role: 'user' | 'assistant';
+    content: string;
+}
+
+export interface ClientChatSourceSession {
+    session_id: string;
+    session_date?: string | null;
+}
+
+export interface ClientChatResponse {
+    answer: string;
+    sources: {
+        memories_used: number;
+        transcript_sessions: ClientChatSourceSession[];
+    };
+}
+
 export interface ClientMemory {
     id: string;
     memory: string;

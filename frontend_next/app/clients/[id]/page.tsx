@@ -10,6 +10,7 @@ import type { Client, Session, SessionCreateRequest, ClientCreateRequest, PreSes
 import { SessionForm } from "../../components/clients/SessionForm";
 import { ClientForm } from "../../components/clients/ClientForm";
 import { ClientMemoryTab } from "../../components/clients/ClientMemoryTab";
+import { ClientChatTab } from "../../components/clients/ClientChatTab";
 import PreSessionBriefCard, { PreSessionBriefSkeleton } from "../../components/session/PreSessionBriefCard";
 
 const RISK_FLAG_LABELS: Record<string, { label: string; color: string }> = {
@@ -35,7 +36,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
     const [brief, setBrief] = useState<PreSessionBrief | null>(null);
     const [briefLoading, setBriefLoading] = useState(false);
     const [briefRefreshing, setBriefRefreshing] = useState(false);
-    const [activeTab, setActiveTab] = useState<"sessions" | "memory">("sessions");
+    const [activeTab, setActiveTab] = useState<"sessions" | "memory" | "chat">("sessions");
 
     useEffect(() => {
         async function loadClientData() {
@@ -323,6 +324,12 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                                     active={activeTab === "memory"}
                                     onClick={() => setActiveTab("memory")}
                                 />
+                                <TabButton
+                                    label="Ask AI"
+                                    icon="forum"
+                                    active={activeTab === "chat"}
+                                    onClick={() => setActiveTab("chat")}
+                                />
                             </div>
                             {activeTab === "sessions" && (
                                 <button onClick={() => setIsSessionModalOpen(true)} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all transform active:scale-95">
@@ -332,7 +339,9 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                             )}
                         </div>
 
-                        {activeTab === "memory" ? (
+                        {activeTab === "chat" ? (
+                            <ClientChatTab clientId={clientId} clientName={client.name} />
+                        ) : activeTab === "memory" ? (
                             <ClientMemoryTab clientId={clientId} />
                         ) : sessions.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-20 text-center border-2 border-dashed border-stone-100 rounded-2xl bg-stone-50/50">

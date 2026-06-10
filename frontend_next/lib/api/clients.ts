@@ -3,6 +3,8 @@ import {
     Client,
     ClientCreateRequest,
     ClientUpdateRequest,
+    ClientChatMessage,
+    ClientChatResponse,
     ClientMemory,
     ClientMemorySearchResult,
     Session,
@@ -61,6 +63,13 @@ export const clientsService = {
         if (res.status === 204) return null;
         if (!res.ok) return null;
         return res.json();
+    },
+
+    async chatAboutClient(clientId: string, messages: ClientChatMessage[]): Promise<ClientChatResponse> {
+        return fetchClient<ClientChatResponse>(`/clients/${clientId}/chat`, {
+            method: 'POST',
+            body: JSON.stringify({ messages }),
+        });
     },
 
     async fetchClientMemories(clientId: string, page: number = 1, pageSize: number = 50): Promise<ClientMemory[]> {
