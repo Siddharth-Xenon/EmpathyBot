@@ -206,7 +206,7 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
                 <button
                     type="submit"
                     disabled={isLoading || (!preselectedClientId && !clientNameInput.trim())}
-                    className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium px-8 py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium whitespace-nowrap px-8 py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <span>{isLoading ? "Starting..." : "Start Session"}</span>
                     <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
