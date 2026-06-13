@@ -83,7 +83,7 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
     };
 
     return (
-        <form onSubmit={handleSubmit} className="flex flex-col h-full">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
             <div className="px-6 pb-6 sm:px-8 sm:pb-8 pt-2 overflow-y-auto flex-1">
                 {error && (
                     <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-xl text-sm border border-red-100 flex items-center gap-2">

@@ -172,7 +172,7 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
           <button
             onClick={() => setActiveTab("record")}
             disabled={isRecording || isTelehealthRecording}
-            className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
+            className={`px-4 sm:px-6 py-2 rounded-lg text-sm font-medium transition-all ${
               activeTab === "record"
                 ? "bg-white text-stone-800 shadow-sm"
                 : "text-stone-400 hover:text-stone-600"
@@ -184,7 +184,7 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
             <button
               onClick={() => setActiveTab("telehealth")}
               disabled={isRecording || isTelehealthRecording}
-              className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`px-4 sm:px-6 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === "telehealth"
                   ? "bg-white text-stone-800 shadow-sm"
                   : "text-stone-400 hover:text-stone-600"
@@ -196,7 +196,7 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
           <button
             onClick={() => setActiveTab("upload")}
             disabled={isRecording || isTelehealthRecording}
-            className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${
+            className={`px-4 sm:px-6 py-2 rounded-lg text-sm font-medium transition-all ${
               activeTab === "upload"
                 ? "bg-white text-stone-800 shadow-sm"
                 : "text-stone-400 hover:text-stone-600"

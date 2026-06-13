@@ -134,18 +134,18 @@ export default function Page() {
             <h1 className="text-4xl font-light text-stone-800 tracking-tight mb-2">Patient Directory</h1>
             <p className="text-stone-500 font-light text-lg">Your active patients and clinical records.</p>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="relative group">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
+            <div className="relative group w-full sm:w-auto">
               <span className="material-symbols-outlined absolute left-4 top-3 text-stone-400 text-[20px] font-light">search</span>
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-12 pr-6 py-2.5 bg-white border-none rounded-xl text-sm text-stone-600 focus:ring-1 focus:ring-stone-200 focus:bg-stone-50 w-72 shadow-subtle placeholder:text-stone-300 placeholder:font-light transition-all"
+                className="pl-12 pr-6 py-2.5 bg-white border-none rounded-xl text-sm text-stone-600 focus:ring-1 focus:ring-stone-200 focus:bg-stone-50 w-full sm:w-72 shadow-subtle placeholder:text-stone-300 placeholder:font-light transition-all"
                 placeholder="Search patient by name, phone..."
                 type="text"
               />
             </div>
-            <button onClick={() => setIsClientModalOpen(true)} className="flex items-center gap-2 px-6 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all duration-300">
+            <button onClick={() => setIsClientModalOpen(true)} className="flex items-center justify-center gap-2 px-6 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all duration-300 whitespace-nowrap">
               <span className="material-symbols-outlined text-[18px] font-light">add</span>
               New Patient
             </button>
@@ -181,7 +181,7 @@ export default function Page() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-8 mb-10 border-b border-stone-100 pb-1">
+        <div className="flex items-center gap-6 sm:gap-8 mb-10 border-b border-stone-100 pb-1 overflow-x-auto">
           {(["all", "active", "inactive"] as const).map((tab) => (
             <button
               key={tab}

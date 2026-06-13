@@ -206,7 +206,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
                 {/* Left Column: Client Profile Card */}
-                <div className="lg:col-span-4 flex flex-col gap-6 sticky top-[100px] max-h-[calc(100vh-120px)] overflow-y-auto">
+                <div className="lg:col-span-4 flex flex-col gap-6 lg:sticky lg:top-[100px] lg:max-h-[calc(100vh-120px)] lg:overflow-y-auto">
                     <div className="bg-white rounded-3xl p-5 md:p-8 shadow-subtle border border-stone-100">
                         <div className="flex flex-col items-center text-center pb-8 border-b border-stone-100 mb-8">
                             <div className="size-24 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center text-3xl font-light mb-6 shadow-sm">
@@ -352,8 +352,8 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
 
                     {/* Session History / Clinical Memory Container */}
                     <div className="bg-white rounded-3xl p-5 md:p-8 lg:p-10 shadow-subtle border border-stone-100 min-h-[600px]">
-                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 pb-6 border-b border-stone-100">
-                            <div className="flex items-center gap-2">
+                        <div className="flex flex-col xl:flex-row xl:items-end xl:justify-between gap-4 mb-10 pb-6 border-b border-stone-100">
+                            <div className="flex flex-wrap items-center gap-1.5">
                                 <TabButton
                                     label="Session History"
                                     icon="history"
@@ -374,20 +374,20 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                                 />
                             </div>
                             {activeTab === "sessions" && (
-                                <div className="flex items-center gap-3">
+                                <div className="flex flex-wrap items-center gap-2">
                                     <button
                                         onClick={handleToggleArchived}
-                                        className={`flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl transition-all ${showArchived
+                                        className={`flex items-center justify-center gap-1.5 px-3 py-2 text-[13px] font-medium rounded-lg transition-all whitespace-nowrap ${showArchived
                                             ? 'bg-stone-100 text-stone-700 border border-stone-200'
                                             : 'bg-white text-stone-400 border border-stone-100 hover:text-stone-600 hover:border-stone-200'
                                             }`}
                                         title={showArchived ? "Hide archived sessions" : "Show archived sessions"}
                                     >
-                                        <span className="material-symbols-outlined text-[18px] font-light">inventory_2</span>
+                                        <span className="material-symbols-outlined text-[16px] font-light">inventory_2</span>
                                         {showArchived ? 'Hide Archived' : 'Show Archived'}
                                     </button>
-                                    <button onClick={() => setIsSessionModalOpen(true)} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all transform active:scale-95">
-                                        <span className="material-symbols-outlined text-[18px] font-light">add</span>
+                                    <button onClick={() => setIsSessionModalOpen(true)} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stone-800 text-stone-50 text-[13px] font-medium whitespace-nowrap rounded-lg shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all transform active:scale-95">
+                                        <span className="material-symbols-outlined text-[16px] font-light">add</span>
                                         Log Session
                                     </button>
                                 </div>
@@ -555,12 +555,12 @@ function TabButton({ label, icon, active, onClick }: { label: string; icon: stri
     return (
         <button
             onClick={onClick}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${active
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all whitespace-nowrap ${active
                 ? "bg-stone-800 text-stone-50 shadow-subtle"
                 : "text-stone-400 hover:text-stone-600 hover:bg-stone-50"
                 }`}
         >
-            <span className="material-symbols-outlined text-[18px] font-light">{icon}</span>
+            <span className="material-symbols-outlined text-[16px] font-light">{icon}</span>
             {label}
         </button>
     );
