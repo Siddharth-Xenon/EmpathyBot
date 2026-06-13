@@ -1,8 +1,9 @@
 import os
 import shutil
 from datetime import datetime
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from app.services.transcription_service import transcription_service
+from app.api.dependencies import get_current_user_id
 from app.config import settings
 
 router = APIRouter()
@@ -14,7 +15,10 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 @router.post("/")
-async def transcribe_audio(file: UploadFile = File(...)):
+async def transcribe_audio(
+    file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
+):
     """
     Endpoint to receive an audio file, process it via the configured
     TranscriptionProvider (Sarvam AI or Google), and return the

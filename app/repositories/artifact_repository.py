@@ -15,9 +15,11 @@ class TranscriptionRepository:
         session_id: str,
         provider: str,
         raw_audio_path: str,
+        user_id: Optional[str] = None,
     ) -> str:
         doc = {
             "session_id": session_id,
+            "user_id": user_id,
             "provider": provider,
             "transcript": [],
             "raw_audio_path": raw_audio_path,
@@ -88,6 +90,7 @@ class ArtifactRepository:
         content: Dict[str, Any],
         session_id: Optional[str] = None,
         client_id: Optional[str] = None,
+        user_id: Optional[str] = None,
         status: str = "completed",
     ) -> str:
         doc = {
@@ -100,7 +103,9 @@ class ArtifactRepository:
             doc["session_id"] = session_id
         if client_id:
             doc["client_id"] = client_id
-            
+        if user_id:
+            doc["user_id"] = user_id
+
         result = await self.collection.insert_one(doc)
         return str(result.inserted_id)
 

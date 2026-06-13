@@ -1,4 +1,5 @@
 import { fetchClient, API_BASE_URL } from './client';
+import { getToken } from '../auth';
 import { ChatRequest, ChatResponse } from '../types/api';
 
 export const chatService = {
@@ -28,6 +29,11 @@ export const chatService = {
         const wsProtocol = API_BASE_URL.startsWith('https') ? 'wss' : 'ws';
         const wsUrl = new URL('/chat/ws', API_BASE_URL);
         wsUrl.protocol = wsProtocol;
+
+        // Browsers can't set Authorization headers on a WebSocket handshake, so
+        // the backend validates the JWT from a ?token= query parameter instead.
+        const token = getToken();
+        if (token) wsUrl.searchParams.set('token', token);
 
         const ws = new WebSocket(wsUrl.toString());
 

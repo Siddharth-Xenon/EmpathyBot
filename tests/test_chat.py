@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 from app.main import app
 from app.api.dependencies import get_llm_service
+from app.security import create_access_token
 from app.services.llm.base_llm import BaseLLM
 from typing import List, Type, Optional
 from app.schemas.chat import Message
@@ -33,7 +34,9 @@ app.dependency_overrides[get_llm_service] = MockLLMService
 
 
 def test_websocket_chat():
-    with client.websocket_connect("/chat/ws") as websocket:
+    # The chat WebSocket now requires a valid JWT via the ?token= query param.
+    token = create_access_token("test-user")
+    with client.websocket_connect(f"/chat/ws?token={token}") as websocket:
         # Mock request
         websocket.send_json(
             {

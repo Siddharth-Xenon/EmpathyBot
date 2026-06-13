@@ -1,4 +1,5 @@
 import { fetchClient, API_BASE_URL } from './client';
+import { getToken } from '../auth';
 import {
     Client,
     ClientCreateRequest,
@@ -60,7 +61,10 @@ export const clientsService = {
 
     async getPreSessionBrief(clientId: string, regenerate: boolean = false): Promise<PreSessionBriefResponse | null> {
         const query = regenerate ? '?regenerate=true' : '';
-        const res = await fetch(`${API_BASE_URL}/clients/${clientId}/pre-session-brief${query}`);
+        const token = getToken();
+        const res = await fetch(`${API_BASE_URL}/clients/${clientId}/pre-session-brief${query}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         if (res.status === 204) return null;
         if (!res.ok) return null;
         return res.json();

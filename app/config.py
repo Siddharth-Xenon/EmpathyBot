@@ -7,15 +7,37 @@ class Settings(BaseSettings):
     sarvam_api_key: str = ""
     transcription_provider: str = "sarvam"
     mongo_db_conn_str: str = ""
+    mongo_db_name: str = "empathy"
     mem0_api_key: str = ""
     mem0_enabled: bool = False
     vertex_ai_enabled: bool = False
     google_cloud_project: str = ""
     gcp_region: str = "asia-south1"
 
+    # ── Authentication ────────────────────────────────────────────
+    # Secret used to sign JWT access tokens. MUST be set in production;
+    # if blank, app.security generates an ephemeral per-process secret.
+    jwt_secret: str = ""
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60 * 24  # 24 hours
+    # When False, the /auth/register endpoint is disabled (e.g. after the
+    # initial set of therapists has been onboarded).
+    registration_enabled: bool = True
+
+    # ── CORS ──────────────────────────────────────────────────────
+    # Comma-separated list of allowed browser origins. Defaults to the
+    # local Next.js dev server. In production set this to the deployed
+    # frontend origin(s), e.g. "https://app.example.com".
+    cors_allow_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse the comma-separated CORS origins into a clean list."""
+        return [origin.strip() for origin in self.cors_allow_origins.split(",") if origin.strip()]
 
 
 settings = Settings()

@@ -13,16 +13,11 @@ from app.models.memory import (
     MemoryUpdateRequest,
 )
 from app.services.client_service import ClientService
+from app.api.dependencies import get_client_service, get_current_user_id
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-async def get_client_service() -> ClientService:
-    """Dependency provider for the ClientService."""
-    db = await get_database()
-    return ClientService(db)
 
 
 @router.post(
@@ -195,12 +190,13 @@ async def get_client_sessions(
 async def get_pre_session_brief(
     client_id: str,
     regenerate: bool = Query(default=False, description="Force regeneration of the brief"),
+    user_id: str = Depends(get_current_user_id),
 ):
     from fastapi.responses import Response
     from app.services.pre_session_brief_service import PreSessionBriefService
 
     db = await get_database()
-    brief_service = PreSessionBriefService(db)
+    brief_service = PreSessionBriefService(db, user_id)
     brief = await brief_service.get_or_generate(client_id, regenerate=regenerate)
 
     if brief is None:
@@ -222,12 +218,13 @@ async def get_pre_session_brief(
 async def chat_about_client(
     client_id: str,
     data: ClientChatRequest,
+    user_id: str = Depends(get_current_user_id),
 ):
     """Answer a question about this client, grounded in their record."""
     from app.services.client_chat_service import ClientChatService
 
     db = await get_database()
-    chat_service = ClientChatService(db)
+    chat_service = ClientChatService(db, user_id)
     try:
         return await chat_service.chat(client_id=client_id, messages=data.messages)
     except ValueError as e:

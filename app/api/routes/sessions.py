@@ -1,22 +1,17 @@
 import os
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Request
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Request, Depends
 from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 from google.cloud import storage
 from typing import Optional
 
-from app.database import get_database
 from app.models.session import SessionCreate
 from app.models.artifacts import ArtifactType
 from app.services.session_service import SessionService
+from app.api.dependencies import get_session_service
 
 router = APIRouter()
-
-
-async def _get_service() -> SessionService:
-    db = await get_database()
-    return SessionService(db)
 
 
 @router.post(
@@ -29,7 +24,10 @@ async def _get_service() -> SessionService:
     response_description="The newly created session object with its MongoDB ID.",
     responses={400: {"description": "Client not found or missing required fields."}},
 )
-async def create_session(data: SessionCreate):
+async def create_session(
+    data: SessionCreate,
+    service: SessionService = Depends(get_session_service),
+):
     """
     **Request body:**
     - `client_id` (str, optional): ID of the existing client.
@@ -37,7 +35,6 @@ async def create_session(data: SessionCreate):
     - `session_date` (datetime, optional): Defaults to current UTC time.
     - `notes` (str, optional): Free-text notes about the session.
     """
-    service = await _get_service()
     try:
         session = await service.create_session(data)
         return {"status": "success", "session": session}
@@ -59,8 +56,8 @@ async def list_sessions(
         default=False,
         description="Include archived (soft-deleted) sessions in the result.",
     ),
+    service: SessionService = Depends(get_session_service),
 ):
-    service = await _get_service()
     sessions = await service.list_sessions(include_archived=include_archived)
     return {"status": "success", "sessions": sessions}
 
@@ -78,8 +75,8 @@ async def get_session(
         default=None,
         description="Optional Template ID to use for Documentation feature. If none, internal default (SOAP) is used.",
     ),
+    service: SessionService = Depends(get_session_service),
 ):
-    service = await _get_service()
     session = await service.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -97,8 +94,10 @@ async def get_session(
     response_description="The archived session object.",
     responses={404: {"description": "Session not found."}},
 )
-async def archive_session(session_id: str):
-    service = await _get_service()
+async def archive_session(
+    session_id: str,
+    service: SessionService = Depends(get_session_service),
+):
     try:
         session = await service.archive_session(session_id)
         return {"status": "success", "session": session}
@@ -113,14 +112,15 @@ async def archive_session(session_id: str):
     response_description="The restored session object.",
     responses={404: {"description": "Session not found."}},
 )
-async def restore_session(session_id: str):
-    service = await _get_service()
+async def restore_session(
+    session_id: str,
+    service: SessionService = Depends(get_session_service),
+):
     try:
         session = await service.restore_session(session_id)
         return {"status": "success", "session": session}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
-
 
 
 @router.get(
@@ -133,8 +133,10 @@ async def restore_session(session_id: str):
     response_description="The transcription object if found.",
     responses={404: {"description": "No transcription found for this session."}},
 )
-async def get_transcript(session_id: str):
-    service = await _get_service()
+async def get_transcript(
+    session_id: str,
+    service: SessionService = Depends(get_session_service),
+):
     transcript = await service.get_transcript(session_id)
     if not transcript:
         raise HTTPException(
@@ -154,9 +156,11 @@ class SegmentTextUpdate(BaseModel):
     responses={404: {"description": "Segment not found in this session."}},
 )
 async def update_segment(
-    session_id: str, segment_id: str, data: SegmentTextUpdate,
+    session_id: str,
+    segment_id: str,
+    data: SegmentTextUpdate,
+    service: SessionService = Depends(get_session_service),
 ):
-    service = await _get_service()
     try:
         await service.update_transcript_segment(
             session_id, segment_id, data.text
@@ -176,8 +180,11 @@ class SessionNotesUpdate(BaseModel):
     description="Saves free-text therapist observations to the session record.",
     responses={404: {"description": "Session not found."}},
 )
-async def update_session_notes(session_id: str, data: SessionNotesUpdate):
-    service = await _get_service()
+async def update_session_notes(
+    session_id: str,
+    data: SessionNotesUpdate,
+    service: SessionService = Depends(get_session_service),
+):
     try:
         await service.update_session_notes(session_id, data.notes)
         return {"status": "success"}
@@ -204,12 +211,12 @@ async def update_session_notes(session_id: str, data: SessionNotesUpdate):
 async def upload_audio(
     session_id: str,
     file: UploadFile = File(..., description="Audio file (WAV, MP3, etc.)"),
+    service: SessionService = Depends(get_session_service),
 ):
     """
     **Flow:** Save audio to GCS → Create `pending` transcription record → Return 202.
     Transcription (and memory extraction) runs in the background.
     """
-    service = await _get_service()
     try:
         result = await service.upload_audio(session_id, file)
         return {"status": "accepted", **result}
@@ -228,8 +235,11 @@ async def upload_audio(
     response_description="The transcription record including status, transcript, and error (if failed).",
     responses={404: {"description": "Transcription not found for this session."}},
 )
-async def get_transcription_status(session_id: str, transcription_id: str):
-    service = await _get_service()
+async def get_transcription_status(
+    session_id: str,
+    transcription_id: str,
+    service: SessionService = Depends(get_session_service),
+):
     transcription = await service.get_transcription_status(session_id, transcription_id)
     if not transcription:
         raise HTTPException(
@@ -269,8 +279,8 @@ async def run_feature(
         default=None,
         description="Optional Template ID to use for Documentation feature. If none, internal default (SOAP) is used.",
     ),
+    service: SessionService = Depends(get_session_service),
 ):
-    service = await _get_service()
     try:
         result = await service.run_feature(session_id, feature, template_id)
         return {"status": "success", **result}
@@ -293,8 +303,8 @@ async def get_artifacts(
         default=None,
         description=f"Filter by type: {ArtifactType.ANALYSIS}, {ArtifactType.SUMMARY}, or {ArtifactType.DOCUMENTATION}",
     ),
+    service: SessionService = Depends(get_session_service),
 ):
-    service = await _get_service()
     artifacts = await service.get_artifacts(session_id, artifact_type)
     return {"status": "success", "artifacts": artifacts}
 
@@ -305,9 +315,12 @@ async def get_artifacts(
     description="Returns the uploaded audio file for the given session as a streaming download from Google Cloud Storage with Range request support for seeking.",
     responses={404: {"description": "No audio file found for this session."}},
 )
-async def get_audio(session_id: str, request: Request):
+async def get_audio(
+    session_id: str,
+    request: Request,
+    service: SessionService = Depends(get_session_service),
+):
     """Stream the audio file from Google Cloud Storage with Range support."""
-    service = await _get_service()
     session = await service.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -367,7 +380,7 @@ async def get_audio(session_id: str, request: Request):
             headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
 
         return StreamingResponse(
-            iterfile(), 
+            iterfile(),
             media_type="audio/mpeg",
             status_code=status_code,
             headers=headers
@@ -418,11 +431,11 @@ def parse_range_header(range_header: str, file_size: int) -> tuple[int, int]:
     try:
         if not range_header.startswith("bytes="):
             return 0, file_size - 1
-            
+
         ranges = range_header.replace("bytes=", "").split("-")
         start = int(ranges[0]) if ranges[0] else 0
         end = int(ranges[1]) if len(ranges) > 1 and ranges[1] else file_size - 1
-        
+
         # Ensure within bounds
         start = max(0, min(start, file_size - 1))
         end = max(start, min(end, file_size - 1))

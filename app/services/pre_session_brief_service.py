@@ -36,7 +36,8 @@ ARTIFACT_TYPE = "pre_session_brief"
 class PreSessionBriefService:
     """Orchestrates data collection and LLM generation for pre-session briefs."""
 
-    def __init__(self, db: AsyncIOMotorDatabase):
+    def __init__(self, db: AsyncIOMotorDatabase, user_id: str):
+        self.user_id = user_id
         self.client_repo = ClientRepository(db)
         self.session_repo = SessionRepository(db)
         self.artifact_repo = ArtifactRepository(db)
@@ -54,6 +55,13 @@ class PreSessionBriefService:
         Returns:
             PreSessionBrief or None if no client history exists.
         """
+        # 0. Verify the client belongs to this therapist BEFORE touching the
+        # cache — otherwise a cached brief could be returned for a client owned
+        # by a different therapist.
+        client = await self.client_repo.get_by_id(client_id, self.user_id)
+        if not client:
+            return None
+
         # 1. Check for a cached brief (unless regenerating)
         if not regenerate:
             cached = await self._get_cached(client_id)
@@ -74,11 +82,11 @@ class PreSessionBriefService:
 
     async def _generate(self, client_id: str) -> Optional[PreSessionBrief]:
         """Generate a fresh brief via LLM. Returns None when not applicable."""
-        client = await self.client_repo.get_by_id(client_id)
+        client = await self.client_repo.get_by_id(client_id, self.user_id)
         if not client:
             return None
 
-        client_sessions = await self.session_repo.list_by_client(client_id)
+        client_sessions = await self.session_repo.list_by_client(client_id, self.user_id)
         if len(client_sessions) < 1:
             return None
 
@@ -159,6 +167,7 @@ class PreSessionBriefService:
             client_id=client_id,
             artifact_type=ARTIFACT_TYPE,
             content=brief.model_dump(),
+            user_id=self.user_id,
         )
 
     # ── Private helpers ────────────────────────────────────────

@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.llm.base_llm import BaseLLM
-from app.api.dependencies import get_llm_service
+from app.api.dependencies import get_llm_service, get_current_user_id
 from app.prompts.registry import get_prompt
+from app.security import JWTError, decode_access_token
 from google.genai.errors import APIError
 
 router = APIRouter()
@@ -10,7 +11,9 @@ router = APIRouter()
 
 @router.post("/", response_model=ChatResponse)
 async def chat_endpoint(
-    request: ChatRequest, llm_service: BaseLLM = Depends(get_llm_service)
+    request: ChatRequest,
+    llm_service: BaseLLM = Depends(get_llm_service),
+    user_id: str = Depends(get_current_user_id),
 ):
     try:
         system_prompt = get_prompt(request.prompt_version)
@@ -32,6 +35,18 @@ async def chat_endpoint(
 async def websocket_chat(
     websocket: WebSocket, llm_service: BaseLLM = Depends(get_llm_service)
 ):
+    # Browsers cannot set Authorization headers on the WebSocket handshake, so
+    # the JWT is passed as a ?token= query parameter and validated before accept.
+    token = websocket.query_params.get("token")
+    if not token:
+        await websocket.close(code=1008)  # policy violation
+        return
+    try:
+        decode_access_token(token)
+    except JWTError:
+        await websocket.close(code=1008)
+        return
+
     await websocket.accept()
     try:
         while True:

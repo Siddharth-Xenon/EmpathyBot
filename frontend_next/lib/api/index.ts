@@ -1,4 +1,5 @@
 export * from './client';
+export * from './auth';
 export * from './chat';
 export * from './transcribe';
 export * from './sessions';

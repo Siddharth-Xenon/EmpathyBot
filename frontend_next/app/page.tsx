@@ -6,6 +6,7 @@ import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { sessionsService } from "../lib/api/sessions";
 import { clientsService } from "../lib/api/clients";
+import { authService } from "../lib/api/auth";
 import type { Client, ClientCreateRequest, SessionCreateRequest } from "../lib/types/api";
 import { ClientForm } from "./components/clients/ClientForm";
 import { SessionForm } from "./components/clients/SessionForm";
@@ -119,6 +120,9 @@ export default function Page() {
           <button className="relative p-2 text-stone-400 hover:text-stone-600 transition-colors rounded-full hover:bg-stone-50">
             <span className="material-symbols-outlined font-light text-[22px]">notifications</span>
             <span className="absolute top-2.5 right-2.5 size-1.5 bg-stone-400 rounded-full ring-2 ring-white"></span>
+          </button>
+          <button onClick={() => authService.logout()} title="Sign out" className="relative p-2 text-stone-400 hover:text-stone-600 transition-colors rounded-full hover:bg-stone-50">
+            <span className="material-symbols-outlined font-light text-[22px]">logout</span>
           </button>
           <div className="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-9 ring-2 ring-stone-50 cursor-pointer shadow-sm" style={{ backgroundImage: 'url("https://lh3.googleusercontent.com/aida-public/AB6AXuBwB-z_WnHtHMJ0xilGfDGUIJ-RB2rMVu8LKc4gYax4EotUb7ecZPlcnwApHLNJyMuBziqXU7Sr8jixCLvk6DFV-bAo7xr_kpcKfIqvo-cBQ5A4MKhLKIY9h9YT6GIMKesSX5URTUnhcURsLebghuD-KWJEfTJAPFhLTbPh3luFI3w5VWjiESf6DSGU1Frs1TdOOvfvZ6mkVf4eDMh8sf1YjaHQmRFEU1-zLixSNl4ln3YIdruwaSyHNRaq7CWofOIl6IosOMA0CA")' }}></div>
         </div>

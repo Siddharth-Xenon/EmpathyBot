@@ -1,3 +1,5 @@
+import { clearAuth, getToken } from '../auth';
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 class APIError extends Error {
@@ -25,15 +27,33 @@ export async function fetchClient<T>(endpoint: string, options: RequestInit = {}
         delete (defaultHeaders as Record<string, string>)['Content-Type'];
     }
 
+    // Attach the JWT bearer token when present.
+    const token = getToken();
+    const authHeaders: Record<string, string> = token
+        ? { Authorization: `Bearer ${token}` }
+        : {};
+
     const response = await fetch(url, {
         ...options,
         headers: {
             ...defaultHeaders,
+            ...authHeaders,
             ...options.headers,
         },
     });
 
     if (!response.ok) {
+        // 401 = missing/expired/invalid session. Clear it and bounce to login,
+        // unless we're already on an auth page (where a 401 is an expected
+        // "wrong credentials" response we want to surface inline).
+        if (response.status === 401 && typeof window !== 'undefined') {
+            const path = window.location.pathname;
+            if (path !== '/login' && path !== '/register') {
+                clearAuth();
+                window.location.href = '/login';
+            }
+        }
+
         let errorData;
         try {
             errorData = await response.json();

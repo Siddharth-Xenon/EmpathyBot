@@ -77,6 +77,7 @@ function SessionDetailInner() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [audioObjectUrl, setAudioObjectUrl] = useState<string | null>(null);
     const [clientRiskFlags, setClientRiskFlags] = useState<string[]>([]);
     const [archiveBusy, setArchiveBusy] = useState(false);
     const [isEditingTime, setIsEditingTime] = useState(false);
@@ -169,6 +170,36 @@ function SessionDetailInner() {
       setIsPlaying(false);
     }
   }
+
+  // The audio endpoint is authenticated, so it can't be loaded via a plain
+  // <audio src> URL. Fetch it as an authenticated blob and play from an object
+  // URL, revoking it on cleanup.
+  useEffect(() => {
+    const hasAudioFile = !!session?.audio_file_path;
+    if (!sessionId || !hasAudioFile) {
+      setAudioObjectUrl(null);
+      return;
+    }
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    sessionsService
+      .fetchAudioObjectUrl(sessionId)
+      .then((url) => {
+        if (cancelled) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        objectUrl = url;
+        setAudioObjectUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setAudioObjectUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [sessionId, session?.audio_file_path]);
 
   useEffect(() => {
     if (!sessionId) {
@@ -473,7 +504,7 @@ function SessionDetailInner() {
                   <>
                     <audio
                       ref={audioRef}
-                      src={sessionsService.getAudioUrl(sessionId!)}
+                      src={audioObjectUrl ?? undefined}
                       onEnded={() => setIsPlaying(false)}
                       onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                       onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}

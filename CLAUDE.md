@@ -37,6 +37,9 @@ SARVAM_API_KEY=
 MONGO_DB_CONN_STR=
 DEFAULT_MODEL=gemini-3-flash-preview
 TRANSCRIPTION_PROVIDER=sarvam
+JWT_SECRET=                       # REQUIRED in prod — signs auth tokens. If blank, an ephemeral per-process secret is used (dev only; tokens drop on restart).
+CORS_ALLOW_ORIGINS=http://localhost:3000   # comma-separated allowlist of frontend origins. Never "*" (this app serves PHI).
+REGISTRATION_ENABLED=true         # set false to disable public /auth/register after onboarding therapists.
 ```
 
 Frontend `frontend_next/.env.local`:
@@ -52,6 +55,7 @@ Without this, Next.js proxies `/api/*` to `http://127.0.0.1:8001` (configured in
 - **AI features are registered in a dict** — `FEATURE_REGISTRY` in `app/services/session_service.py` maps feature name strings to `IAServiceFeature` instances. Adding a new feature requires registering it there and adding its type to `ArtifactType` in `app/models/artifacts.py`.
 - **Backend port differs by environment** — dev runs on `8001`, Docker/Cloud Run uses `8080`.
 - **Transcription is synchronous inside an async route** — `TranscriptionService.transcribe_file()` is a blocking call; wrapping it in `asyncio.to_thread` would be needed for concurrent requests.
+- **Multi-tenant auth via `user_id`** — every data route requires a JWT (`get_current_user` in `app/api/dependencies.py`). Each record in `clients`/`sessions`/`transcriptions`/`artifacts`/`templates` carries a `user_id` (the owning therapist). Isolation is enforced at entry points: `ClientRepository`/`SessionRepository` scope every query by `user_id`, and child collections (transcripts, artifacts, mem0 memories keyed by the globally-unique `client_id`) are reached only after an owner-scoped parent lookup. Services are constructed with the `user_id` (e.g. `SessionService(db, user_id)`). Pre-existing records need `python -m app.scripts.backfill_user_id <email>` to gain an owner, or they become invisible.
 
 ## Agent & Skill System
 

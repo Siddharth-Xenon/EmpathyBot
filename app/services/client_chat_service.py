@@ -45,7 +45,8 @@ MAX_CHARS_PER_TRANSCRIPT = 12_000
 class ClientChatService:
     """Orchestrates retrieval and LLM generation for client Q&A chat."""
 
-    def __init__(self, db: AsyncIOMotorDatabase):
+    def __init__(self, db: AsyncIOMotorDatabase, user_id: str):
+        self.user_id = user_id
         self.client_repo = ClientRepository(db)
         self.session_repo = SessionRepository(db)
         self.transcription_repo = TranscriptionRepository(db)
@@ -67,7 +68,7 @@ class ClientChatService:
         Raises:
             ValueError: If the client does not exist or messages are invalid.
         """
-        client = await self.client_repo.get_by_id(client_id)
+        client = await self.client_repo.get_by_id(client_id, self.user_id)
         if not client:
             raise ValueError(f"Client with ID {client_id} not found")
 
@@ -132,7 +133,7 @@ class ClientChatService:
         Returns the formatted transcript context block and the list of
         sessions actually included (for source attribution).
         """
-        sessions = await self.session_repo.list_by_client(client_id)
+        sessions = await self.session_repo.list_by_client(client_id, self.user_id)
 
         blocks: List[str] = []
         included: List[ChatSourceSession] = []

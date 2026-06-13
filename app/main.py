@@ -4,8 +4,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import chat, transcription, sessions, templates, clients
-from app.database import get_database, close_database
+from app.api.routes import auth, chat, transcription, sessions, templates, clients
+from app.config import settings
+from app.database import get_database, close_database, ensure_indexes
 
 # UI is handled by Next.js frontend
 
@@ -13,7 +14,8 @@ from app.database import get_database, close_database
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("[startup] Application starting")
-    await get_database()
+    db = await get_database()
+    await ensure_indexes(db)
     yield
     await close_database()
 
@@ -24,15 +26,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Allow CORS for Next.js frontend
+# CORS — restricted to the configured frontend origin(s). Set CORS_ALLOW_ORIGINS
+# in the environment for production (comma-separated). Never use "*" here: this
+# app serves PHI and "*" would let any website call the API from a user's browser.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+app.include_router(auth.router, prefix="/auth", tags=["auth"])
 app.include_router(chat.router, prefix="/chat", tags=["chat"])
 app.include_router(transcription.router, prefix="/transcribe", tags=["transcription"])
 app.include_router(clients.router, prefix="/clients", tags=["clients"])

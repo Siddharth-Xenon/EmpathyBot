@@ -2,8 +2,9 @@ from datetime import datetime
 from typing import List
 
 from bson import ObjectId
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.api.dependencies import get_current_user_id
 from app.database import get_database
 from app.models.template import (NoteTemplate, NoteTemplateCreate,
                                  NoteTemplateUpdate)
@@ -29,7 +30,10 @@ async def _get_templates_collection():
     response_description="The newly created Note Template.",
     response_model=NoteTemplate,
 )
-async def create_template(data: NoteTemplateCreate):
+async def create_template(
+    data: NoteTemplateCreate,
+    user_id: str = Depends(get_current_user_id),
+):
     """
     **Request body:**
     - `name` (str, required): Template name (e.g. 'SOAP', 'DAP').
@@ -39,13 +43,14 @@ async def create_template(data: NoteTemplateCreate):
     """
     collection = await _get_templates_collection()
 
-    # If this is set as default, unset other defaults
+    # If this is set as default, unset other defaults (scoped to this therapist)
     if data.is_default:
         await collection.update_many(
-            {"is_default": True}, {"$set": {"is_default": False}}
+            {"user_id": user_id, "is_default": True}, {"$set": {"is_default": False}}
         )
 
     template_dict = data.model_dump()
+    template_dict["user_id"] = user_id
     template_dict["created_at"] = datetime.utcnow()
     template_dict["updated_at"] = datetime.utcnow()
 
@@ -57,14 +62,14 @@ async def create_template(data: NoteTemplateCreate):
 @router.get(
     "/",
     summary="List all templates",
-    description="Returns all Note Templates configured in the application, sorted by newest first.",
+    description="Returns all Note Templates configured by the current therapist, sorted by newest first.",
     response_description="List of all available templates",
     response_model=List[NoteTemplate],
 )
-async def list_templates():
-    """List all templates."""
+async def list_templates(user_id: str = Depends(get_current_user_id)):
+    """List the current therapist's templates."""
     collection = await _get_templates_collection()
-    cursor = collection.find().sort("created_at", -1)
+    cursor = collection.find({"user_id": user_id}).sort("created_at", -1)
     templates = []
     async for doc in cursor:
         doc["_id"] = str(doc["_id"])
@@ -83,7 +88,10 @@ async def list_templates():
         404: {"description": "Template not found."},
     },
 )
-async def get_template(template_id: str):
+async def get_template(
+    template_id: str,
+    user_id: str = Depends(get_current_user_id),
+):
     """
     Get a template by ID.
 
@@ -92,7 +100,9 @@ async def get_template(template_id: str):
     """
     collection = await _get_templates_collection()
     try:
-        doc = await collection.find_one({"_id": ObjectId(template_id)})
+        doc = await collection.find_one(
+            {"_id": ObjectId(template_id), "user_id": user_id}
+        )
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid template ID")
 
@@ -116,7 +126,11 @@ async def get_template(template_id: str):
         404: {"description": "Template not found."},
     },
 )
-async def update_template(template_id: str, data: NoteTemplateUpdate):
+async def update_template(
+    template_id: str,
+    data: NoteTemplateUpdate,
+    user_id: str = Depends(get_current_user_id),
+):
     """
     Update a template.
 
@@ -129,10 +143,14 @@ async def update_template(template_id: str, data: NoteTemplateUpdate):
     if not update_data:
         raise HTTPException(status_code=400, detail="No fields provided for update")
 
-    # If this is set as default, unset other defaults
+    # If this is set as default, unset other defaults (scoped to this therapist)
     if data.is_default:
         await collection.update_many(
-            {"_id": {"$ne": ObjectId(template_id)}, "is_default": True},
+            {
+                "user_id": user_id,
+                "_id": {"$ne": ObjectId(template_id)},
+                "is_default": True,
+            },
             {"$set": {"is_default": False}},
         )
 
@@ -140,7 +158,7 @@ async def update_template(template_id: str, data: NoteTemplateUpdate):
 
     try:
         result = await collection.update_one(
-            {"_id": ObjectId(template_id)}, {"$set": update_data}
+            {"_id": ObjectId(template_id), "user_id": user_id}, {"$set": update_data}
         )
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid template ID")
@@ -148,7 +166,7 @@ async def update_template(template_id: str, data: NoteTemplateUpdate):
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    return await get_template(template_id)
+    return await get_template(template_id, user_id)
 
 
 @router.delete(
@@ -161,7 +179,10 @@ async def update_template(template_id: str, data: NoteTemplateUpdate):
         404: {"description": "Template not found."},
     },
 )
-async def delete_template(template_id: str):
+async def delete_template(
+    template_id: str,
+    user_id: str = Depends(get_current_user_id),
+):
     """
     Delete a Note Template by its given ID.
 
@@ -170,7 +191,9 @@ async def delete_template(template_id: str):
     """
     collection = await _get_templates_collection()
     try:
-        result = await collection.delete_one({"_id": ObjectId(template_id)})
+        result = await collection.delete_one(
+            {"_id": ObjectId(template_id), "user_id": user_id}
+        )
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid template ID")
 

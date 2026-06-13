@@ -1,4 +1,5 @@
 import { fetchClient, API_BASE_URL } from './client';
+import { getToken } from '../auth';
 import {
     SessionCreateRequest,
     SessionResponse,
@@ -12,6 +13,24 @@ import {
 export const sessionsService = {
     getAudioUrl(sessionId: string): string {
         return `${API_BASE_URL}/sessions/${sessionId}/audio`;
+    },
+
+    /**
+     * The audio endpoint is authenticated, so a plain <audio src> URL won't work
+     * (the browser wouldn't send the bearer token). Fetch it as an authenticated
+     * blob and return an object URL the <audio> element can play. The caller is
+     * responsible for revoking the URL when done.
+     */
+    async fetchAudioObjectUrl(sessionId: string): Promise<string> {
+        const token = getToken();
+        const res = await fetch(`${API_BASE_URL}/sessions/${sessionId}/audio`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+            throw new Error(`Failed to load audio (${res.status})`);
+        }
+        const blob = await res.blob();
+        return URL.createObjectURL(blob);
     },
     async createSession(data: SessionCreateRequest): Promise<SessionResponse> {
         return fetchClient<SessionResponse>('/sessions/', {
