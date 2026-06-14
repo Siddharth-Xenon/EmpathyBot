@@ -11,6 +11,7 @@ import { SessionForm } from "../../components/clients/SessionForm";
 import { ClientForm } from "../../components/clients/ClientForm";
 import { ClientMemoryTab } from "../../components/clients/ClientMemoryTab";
 import { ClientChatTab } from "../../components/clients/ClientChatTab";
+import { Modal } from "../../components/common/Modal";
 import PreSessionBriefCard, { PreSessionBriefSkeleton } from "../../components/session/PreSessionBriefCard";
 
 const RISK_FLAG_LABELS: Record<string, { label: string; color: string }> = {
@@ -500,52 +501,37 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
 
             {/* Session Modal */}
             {isSessionModalOpen && client && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsSessionModalOpen(false)}></div>
-                    <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[85svh]">
-                        <div className="px-6 pt-6 sm:px-8 sm:pt-8 pb-4 flex items-center justify-between shrink-0">
-                            <div>
-                                <h3 className="text-2xl font-serif text-slate-800 tracking-tight">New Session</h3>
-                                <p className="text-sm text-slate-500 mt-1 font-light">Let&apos;s get the details ready.</p>
-                            </div>
-                            <button onClick={() => setIsSessionModalOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors p-2 rounded-full hover:bg-black/5 bg-transparent">
-                                <span className="material-symbols-outlined text-[20px]">close</span>
-                            </button>
-                        </div>
-                        <SessionForm
-                            clients={[client]}
-                            preselectedClientId={client.id}
-                            preselectedClientName={client.name}
-                            onSubmit={handleCreateSession}
-                            onCancel={() => setIsSessionModalOpen(false)}
-                            isLoading={isCreatingSession}
-                        />
-                    </div>
-                </div>
+                <Modal
+                    onClose={() => setIsSessionModalOpen(false)}
+                    title="New Session"
+                    subtitle="Let's get the details ready."
+                >
+                    <SessionForm
+                        clients={[client]}
+                        preselectedClientId={client.id}
+                        preselectedClientName={client.name}
+                        onSubmit={handleCreateSession}
+                        onCancel={() => setIsSessionModalOpen(false)}
+                        isLoading={isCreatingSession}
+                    />
+                </Modal>
             )}
 
             {/* Edit Profile Modal */}
             {isEditModalOpen && client && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsEditModalOpen(false)}></div>
-                    <div className="relative w-full max-w-2xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[85svh]">
-                        <div className="px-6 pt-6 sm:px-8 sm:pt-8 pb-4 flex items-center justify-between shrink-0">
-                            <div>
-                                <h3 className="text-2xl font-serif text-slate-800 tracking-tight">Edit Profile</h3>
-                                <p className="text-sm text-slate-500 mt-1 font-light">Update {client.name}&apos;s clinical record.</p>
-                            </div>
-                            <button onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors p-2 rounded-full hover:bg-black/5 bg-transparent">
-                                <span className="material-symbols-outlined text-[20px]">close</span>
-                            </button>
-                        </div>
-                        <ClientForm
-                            initialData={client}
-                            onSubmit={handleUpdateClient}
-                            onCancel={() => setIsEditModalOpen(false)}
-                            isLoading={isUpdating}
-                        />
-                    </div>
-                </div>
+                <Modal
+                    onClose={() => setIsEditModalOpen(false)}
+                    title="Edit Profile"
+                    subtitle={`Update ${client.name}'s clinical record.`}
+                    size="2xl"
+                >
+                    <ClientForm
+                        initialData={client}
+                        onSubmit={handleUpdateClient}
+                        onCancel={() => setIsEditModalOpen(false)}
+                        isLoading={isUpdating}
+                    />
+                </Modal>
             )}
         </main>
     )

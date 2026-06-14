@@ -7,6 +7,9 @@
   --color-stone-100: #f5f5f4;
   --color-stone-200: #e7e5e4;
   --color-stone-300: #d6d3d1;
+  /* Tailwind's default stone-400 (#a8a29e) is ~2.5:1 on our paper background and was
+     used app-wide for secondary text. Darkened to ~5.3:1 so muted text meets WCAG AA. */
+  --color-stone-400: #6f6a64;
   --color-stone-500: #78716c;
   --color-stone-700: #44403c;
   --color-stone-800: #292524;
@@ -54,8 +57,10 @@ body {
 }
 
 .glass-backdrop {
-  background-color: rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(12px);
+  /* Stone-800 scrim isolates the dialog (the old near-white blur left the
+     background competing); the soft blur keeps the calm, glassy feel. */
+  background-color: rgba(41, 37, 36, 0.32);
+  backdrop-filter: blur(6px);
 }
 
 /* ── Print Styles ── */

@@ -113,56 +113,60 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
 
                 {/* Required Details */}
                 <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-5">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Required Details</label>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Required Details</p>
                     <div className="space-y-4">
                         <div className="relative group">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <label htmlFor="client-name" className="block text-xs font-medium text-slate-600 mb-1.5">Full Name <span className="text-red-500" aria-hidden="true">*</span></label>
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                 <span className="material-symbols-outlined text-sage-green text-[22px]">person</span>
                             </div>
-                            <input value={name} onChange={(e) => setName(e.target.value)}
+                            <input id="client-name" value={name} onChange={(e) => setName(e.target.value)}
                                 className="block w-full pl-11 pr-4 py-3 bg-slate-50 border-0 rounded-xl text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sage-green/50 focus:bg-white transition-all"
-                                placeholder="Patient Full Name" required type="text" />
+                                placeholder="e.g. Jane Doe" required aria-required="true" autoComplete="name" type="text" />
                         </div>
                         <div className="relative group">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <label htmlFor="client-phone" className="block text-xs font-medium text-slate-600 mb-1.5">Phone Number <span className="text-red-500" aria-hidden="true">*</span></label>
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                 <span className="material-symbols-outlined text-sage-green text-[22px]">phone</span>
                             </div>
-                            <input value={phone} onChange={(e) => setPhone(e.target.value)}
+                            <input id="client-phone" value={phone} onChange={(e) => setPhone(e.target.value)}
                                 className="block w-full pl-11 pr-4 py-3 bg-slate-50 border-0 rounded-xl text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sage-green/50 focus:bg-white transition-all"
-                                placeholder="Phone Number" required type="tel" />
+                                placeholder="e.g. +1 555 123 4567" required aria-required="true" autoComplete="tel" type="tel" />
                         </div>
                     </div>
                 </div>
 
                 {/* Contact & Demographics */}
                 <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-5">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Contact & Demographics</label>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Contact &amp; Demographics</p>
                     <div className="space-y-4">
                         <div className="relative group">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <label htmlFor="client-email" className="block text-xs font-medium text-slate-600 mb-1.5">Email Address</label>
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                 <span className="material-symbols-outlined text-sage-green text-[22px]">mail</span>
                             </div>
-                            <input value={email} onChange={(e) => setEmail(e.target.value)}
+                            <input id="client-email" value={email} onChange={(e) => setEmail(e.target.value)}
                                 className="block w-full pl-11 pr-4 py-3 bg-slate-50 border-0 rounded-xl text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sage-green/50 focus:bg-white transition-all"
-                                placeholder="Email Address" type="email" />
+                                placeholder="e.g. jane@email.com" autoComplete="email" type="email" />
                         </div>
                         <div className="relative">
-                            <span className="material-symbols-outlined absolute left-3 top-3.5 text-sage-green text-[20px]">calendar_month</span>
-                            <div className="relative">
-                                <span className="absolute left-11 top-[2px] text-[10px] font-bold text-slate-400 uppercase tracking-wider pointer-events-none bg-slate-50 px-1 rounded">Date of Birth</span>
-                                <input value={dob} onChange={(e) => setDob(e.target.value)}
-                                    className="block w-full pl-11 pr-3 pt-4 pb-2 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
-                                    type="date" />
+                            <label htmlFor="client-dob" className="block text-xs font-medium text-slate-600 mb-1.5">Date of Birth</label>
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-2.5 pointer-events-none">
+                                <span className="material-symbols-outlined text-sage-green text-[20px]">calendar_month</span>
                             </div>
+                            <input id="client-dob" value={dob} onChange={(e) => setDob(e.target.value)}
+                                className="block w-full pl-11 pr-3 py-2.5 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
+                                type="date" />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="relative">
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <label htmlFor="client-gender" className="block text-xs font-medium text-slate-600 mb-1.5">Gender</label>
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                     <span className="material-symbols-outlined text-sage-green text-[20px]">wc</span>
                                 </div>
-                                <select value={gender} onChange={(e) => setGender(e.target.value)}
+                                <select id="client-gender" value={gender} onChange={(e) => setGender(e.target.value)}
                                     className="block w-full pl-10 pr-3 py-3 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors appearance-none">
-                                    <option value="">Gender</option>
+                                    <option value="">Select…</option>
                                     <option value="male">Male</option>
                                     <option value="female">Female</option>
                                     <option value="non_binary">Non-Binary</option>
@@ -170,12 +174,13 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
                                 </select>
                             </div>
                             <div className="relative">
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <label htmlFor="client-pronouns" className="block text-xs font-medium text-slate-600 mb-1.5">Pronouns</label>
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                     <span className="material-symbols-outlined text-sage-green text-[20px]">badge</span>
                                 </div>
-                                <input value={pronouns} onChange={(e) => setPronouns(e.target.value)}
+                                <input id="client-pronouns" value={pronouns} onChange={(e) => setPronouns(e.target.value)}
                                     className="block w-full pl-10 pr-3 py-3 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
-                                    placeholder="Pronouns (e.g. she/her)" type="text" />
+                                    placeholder="e.g. she/her" type="text" />
                             </div>
                         </div>
                     </div>
@@ -183,23 +188,24 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
 
                 {/* Clinical Information */}
                 <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-5">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                        <span className="inline-flex items-center gap-1.5"><span className="material-symbols-outlined text-[14px]">clinical_notes</span>Clinical Information</span>
-                    </label>
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                        <span className="material-symbols-outlined text-[14px]">clinical_notes</span>Clinical Information
+                    </p>
                     <div className="space-y-4">
                         {/* Diagnosis multi-entry */}
                         <div>
+                            <label htmlFor="client-diagnosis" className="block text-xs font-medium text-slate-600 mb-1.5">Diagnoses</label>
                             <div className="flex gap-2 mb-2">
                                 <div className="relative flex-1">
                                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                         <span className="material-symbols-outlined text-sage-green text-[20px]">diagnosis</span>
                                     </div>
-                                    <input value={diagnosisInput} onChange={(e) => setDiagnosisInput(e.target.value)}
+                                    <input id="client-diagnosis" value={diagnosisInput} onChange={(e) => setDiagnosisInput(e.target.value)}
                                         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddDiagnosis(); } }}
                                         className="block w-full pl-10 pr-3 py-2.5 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
-                                        placeholder="Add diagnosis (e.g. F41.1 - GAD)" type="text" />
+                                        placeholder="e.g. F41.1 - GAD, then press Enter" type="text" />
                                 </div>
-                                <button type="button" onClick={handleAddDiagnosis}
+                                <button type="button" onClick={handleAddDiagnosis} aria-label="Add diagnosis"
                                     className="px-3 py-2 bg-sage-green/10 hover:bg-sage-green/20 text-sage-green rounded-xl text-sm font-medium transition-colors">
                                     <span className="material-symbols-outlined text-[18px]">add</span>
                                 </button>
@@ -220,12 +226,13 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
 
                         {/* Treatment modality */}
                         <div className="relative">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <label htmlFor="client-modality" className="block text-xs font-medium text-slate-600 mb-1.5">Treatment Modality</label>
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                 <span className="material-symbols-outlined text-sage-green text-[20px]">psychology</span>
                             </div>
-                            <input value={treatmentModality} onChange={(e) => setTreatmentModality(e.target.value)}
+                            <input id="client-modality" value={treatmentModality} onChange={(e) => setTreatmentModality(e.target.value)}
                                 className="block w-full pl-10 pr-3 py-3 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
-                                placeholder="Treatment Modality (e.g. CBT, DBT, EMDR)" type="text" />
+                                placeholder="e.g. CBT, DBT, EMDR" type="text" />
                         </div>
 
                         {/* Medications */}
@@ -240,12 +247,14 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
                             {medications.map((med, i) => (
                                 <div key={i} className="flex gap-2 mb-2 items-start">
                                     <input value={med.name} onChange={(e) => handleUpdateMedication(i, "name", e.target.value)}
+                                        aria-label={`Medication ${i + 1} name`}
                                         className="flex-1 px-3 py-2 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
                                         placeholder="Medication name" />
                                     <input value={med.dosage || ""} onChange={(e) => handleUpdateMedication(i, "dosage", e.target.value)}
+                                        aria-label={`Medication ${i + 1} dosage`}
                                         className="w-28 px-3 py-2 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
                                         placeholder="Dosage" />
-                                    <button type="button" onClick={() => handleRemoveMedication(i)}
+                                    <button type="button" onClick={() => handleRemoveMedication(i)} aria-label={`Remove medication ${i + 1}`}
                                         className="p-2 text-slate-300 hover:text-red-400 transition-colors">
                                         <span className="material-symbols-outlined text-[16px]">delete</span>
                                     </button>
@@ -257,13 +266,14 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
 
                 {/* Risk & Safety */}
                 <div className="bg-white p-5 rounded-2xl shadow-sm border border-amber-100 mb-5">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-amber-600 mb-3">
-                        <span className="inline-flex items-center gap-1.5"><span className="material-symbols-outlined text-[14px]">shield</span>Risk & Safety</span>
-                    </label>
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-600 mb-3">
+                        <span className="material-symbols-outlined text-[14px]">shield</span>Risk &amp; Safety
+                    </p>
                     <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-2">
                             {RISK_FLAG_OPTIONS.map(flag => (
                                 <button key={flag.value} type="button" onClick={() => toggleRiskFlag(flag.value)}
+                                    aria-pressed={riskFlags.includes(flag.value)}
                                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium border transition-all ${riskFlags.includes(flag.value)
                                         ? "bg-amber-50 border-amber-200 text-amber-800 shadow-sm"
                                         : "bg-slate-50 border-slate-100 text-slate-500 hover:border-slate-200"}`}>
@@ -275,16 +285,19 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
 
                         {/* Emergency Contact */}
                         <div className="pt-3 border-t border-slate-100">
-                            <span className="text-xs font-medium text-slate-500 mb-2 block">Emergency Contact</span>
+                            <p className="text-xs font-medium text-slate-600 mb-2">Emergency Contact</p>
                             <div className="space-y-2">
                                 <input value={emergencyContact.name} onChange={(e) => setEmergencyContact({ ...emergencyContact, name: e.target.value })}
+                                    aria-label="Emergency contact name"
                                     className="block w-full px-3 py-2.5 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
                                     placeholder="Contact Name" type="text" />
                                 <div className="grid grid-cols-2 gap-2">
                                     <input value={emergencyContact.phone} onChange={(e) => setEmergencyContact({ ...emergencyContact, phone: e.target.value })}
+                                        aria-label="Emergency contact phone"
                                         className="block w-full px-3 py-2.5 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
                                         placeholder="Phone" type="tel" />
                                     <input value={emergencyContact.relationship || ""} onChange={(e) => setEmergencyContact({ ...emergencyContact, relationship: e.target.value })}
+                                        aria-label="Emergency contact relationship"
                                         className="block w-full px-3 py-2.5 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
                                         placeholder="Relationship" type="text" />
                                 </div>
@@ -295,31 +308,36 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
 
                 {/* Administrative */}
                 <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-5">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                        <span className="inline-flex items-center gap-1.5"><span className="material-symbols-outlined text-[14px]">folder_shared</span>Administrative</span>
-                    </label>
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                        <span className="material-symbols-outlined text-[14px]">folder_shared</span>Administrative
+                    </p>
                     <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="relative">
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <label htmlFor="client-referral" className="block text-xs font-medium text-slate-600 mb-1.5">Referral Source</label>
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                     <span className="material-symbols-outlined text-sage-green text-[20px]">link</span>
                                 </div>
-                                <input value={referralSource} onChange={(e) => setReferralSource(e.target.value)}
+                                <input id="client-referral" value={referralSource} onChange={(e) => setReferralSource(e.target.value)}
                                     className="block w-full pl-10 pr-3 py-3 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
-                                    placeholder="Referral Source" type="text" />
+                                    placeholder="e.g. GP, self-referral" type="text" />
                             </div>
                             <div className="relative">
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <label htmlFor="client-insurance" className="block text-xs font-medium text-slate-600 mb-1.5">Insurance / Billing Ref</label>
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                     <span className="material-symbols-outlined text-sage-green text-[20px]">receipt_long</span>
                                 </div>
-                                <input value={insuranceRef} onChange={(e) => setInsuranceRef(e.target.value)}
+                                <input id="client-insurance" value={insuranceRef} onChange={(e) => setInsuranceRef(e.target.value)}
                                     className="block w-full pl-10 pr-3 py-3 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
-                                    placeholder="Insurance / Billing Ref" type="text" />
+                                    placeholder="Policy or billing reference" type="text" />
                             </div>
                         </div>
-                        <textarea value={intakeNotes} onChange={(e) => setIntakeNotes(e.target.value)} rows={3}
-                            className="block w-full px-4 py-3 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors resize-none"
-                            placeholder="Intake Notes — free-form clinical observations from first contact..." />
+                        <div>
+                            <label htmlFor="client-intake" className="block text-xs font-medium text-slate-600 mb-1.5">Intake Notes</label>
+                            <textarea id="client-intake" value={intakeNotes} onChange={(e) => setIntakeNotes(e.target.value)} rows={3}
+                                className="block w-full px-4 py-3 bg-slate-50 border-0 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors resize-none"
+                                placeholder="Free-form clinical observations from first contact…" />
+                        </div>
                     </div>
                 </div>
             </div>
@@ -332,7 +350,7 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
                 </button>
                 <button type="submit"
                     disabled={isLoading || !name.trim() || !phone.trim()}
-                    className="flex items-center justify-center gap-2 bg-sage-green hover:bg-[#7a9186] text-white text-sm font-medium whitespace-nowrap px-8 py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                    className="flex items-center justify-center gap-2 bg-stone-800 hover:bg-stone-700 text-stone-50 text-sm font-medium whitespace-nowrap px-8 py-2.5 rounded-xl shadow-subtle hover:shadow-floating transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
                     <span>{isLoading ? "Saving..." : "Save Patient"}</span>
                     <span className="material-symbols-outlined text-[18px]">check</span>
                 </button>

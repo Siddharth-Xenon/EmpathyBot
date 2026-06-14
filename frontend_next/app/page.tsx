@@ -9,6 +9,7 @@ import { clientsService } from "../lib/api/clients";
 import type { Client, ClientCreateRequest, SessionCreateRequest } from "../lib/types/api";
 import { ClientForm } from "./components/clients/ClientForm";
 import { SessionForm } from "./components/clients/SessionForm";
+import { Modal } from "./components/common/Modal";
 
 const statusMap: Record<string, string> = {
   active: "active",
@@ -98,31 +99,11 @@ export default function Page() {
     return result;
   }, [clients, searchQuery, activeFilter]);
 
+  const activeCount = useMemo(() => clients.filter((c) => c.status === "active").length, [clients]);
+  const inactiveCount = clients.length - activeCount;
+
   return (
     <>
-      <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-6 py-4 md:px-10 md:py-6 sticky top-0 z-50 border-b border-stone-100/50">
-        <div className="flex items-center gap-12">
-          <div className="flex items-center gap-3">
-            <div className="size-9 bg-stone-100 rounded-xl flex items-center justify-center text-stone-600">
-              <span className="material-symbols-outlined text-[20px] font-light">spa</span>
-            </div>
-            <h2 className="text-stone-700 text-lg font-medium tracking-tight">EmpathySpace</h2>
-          </div>
-          <nav className="hidden md:flex items-center gap-8">
-            <a className="text-stone-800 text-sm font-medium border-b border-stone-800 pb-0.5" href="#">Dashboard</a>
-            <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Patients</a>
-            <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Schedule</a>
-            <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Settings</a>
-          </nav>
-        </div>
-        <div className="flex items-center gap-6">
-          <button className="relative p-2 text-stone-400 hover:text-stone-600 transition-colors rounded-full hover:bg-stone-50">
-            <span className="material-symbols-outlined font-light text-[22px]">notifications</span>
-            <span className="absolute top-2.5 right-2.5 size-1.5 bg-stone-400 rounded-full ring-2 ring-white"></span>
-          </button>
-          <div className="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-9 ring-2 ring-stone-50 cursor-pointer shadow-sm" style={{ backgroundImage: 'url("https://lh3.googleusercontent.com/aida-public/AB6AXuBwB-z_WnHtHMJ0xilGfDGUIJ-RB2rMVu8LKc4gYax4EotUb7ecZPlcnwApHLNJyMuBziqXU7Sr8jixCLvk6DFV-bAo7xr_kpcKfIqvo-cBQ5A4MKhLKIY9h9YT6GIMKesSX5URTUnhcURsLebghuD-KWJEfTJAPFhLTbPh3luFI3w5VWjiESf6DSGU1Frs1TdOOvfvZ6mkVf4eDMh8sf1YjaHQmRFEU1-zLixSNl4ln3YIdruwaSyHNRaq7CWofOIl6IosOMA0CA")' }}></div>
-        </div>
-      </header>
       <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 py-8 md:px-10 md:py-12">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 md:gap-8 mb-8 md:mb-16">
           <div>
@@ -151,33 +132,35 @@ export default function Page() {
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 mb-8 md:mb-16">
-          <div className="bg-white rounded-2xl p-8 shadow-subtle flex items-start justify-between group hover:shadow-floating transition-all duration-500 cursor-default">
-            <div className="flex flex-col h-full justify-between gap-6">
-              <div>
-                <p className="text-[11px] font-semibold tracking-widest text-stone-400 uppercase mb-2">Total Patients</p>
-                <h3 className="text-4xl font-light text-stone-800">{clients.length}</h3>
-              </div>
-              <p className="text-xs text-stone-500 flex items-center gap-2">
-                <span className="text-sage-text bg-sage-light px-2 py-0.5 rounded-full flex items-center gap-1">
-                  In Directory
-                </span>
-              </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 mb-8 md:mb-16">
+          <div className="bg-white rounded-2xl p-7 shadow-subtle flex items-center justify-between gap-4 group hover:shadow-floating transition-all duration-500 cursor-default">
+            <div>
+              <p className="text-[11px] font-semibold tracking-widest text-stone-400 uppercase mb-2">Total Patients</p>
+              <p className="text-4xl font-light text-stone-800 tabular-nums">{clients.length}</p>
+              <p className="text-xs text-stone-500 font-light mt-2">In your directory</p>
             </div>
-            <div className="p-4 bg-stone-50 rounded-full text-stone-400 group-hover:bg-sage-light group-hover:text-sage-text transition-colors">
+            <div className="p-4 bg-stone-50 rounded-full text-stone-400 group-hover:bg-stone-100 group-hover:text-stone-600 transition-colors shrink-0">
               <span className="material-symbols-outlined font-light">group</span>
             </div>
           </div>
-          <div className="bg-white rounded-2xl p-8 shadow-subtle flex items-start justify-between group hover:shadow-floating transition-all duration-500 cursor-default">
-            <div className="flex flex-col h-full justify-between gap-6">
-              <div>
-                <p className="text-[11px] font-semibold tracking-widest text-stone-400 uppercase mb-2">Active Patients</p>
-                <h3 className="text-4xl font-light text-stone-800">{clients.filter((c) => c.status === 'active').length}</h3>
-              </div>
-              <p className="text-xs text-stone-500 font-light mt-auto">Currently active profiles</p>
+          <div className="bg-white rounded-2xl p-7 shadow-subtle flex items-center justify-between gap-4 group hover:shadow-floating transition-all duration-500 cursor-default">
+            <div>
+              <p className="text-[11px] font-semibold tracking-widest text-stone-400 uppercase mb-2">Active Patients</p>
+              <p className="text-4xl font-light text-stone-800 tabular-nums">{activeCount}</p>
+              <p className="text-xs text-sage-text font-light mt-2">Currently in care</p>
             </div>
-            <div className="p-4 bg-stone-50 rounded-full text-stone-400 group-hover:bg-stone-100 group-hover:text-stone-600 transition-colors">
+            <div className="p-4 bg-stone-50 rounded-full text-stone-400 group-hover:bg-sage-light group-hover:text-sage-text transition-colors shrink-0">
               <span className="material-symbols-outlined font-light">verified_user</span>
+            </div>
+          </div>
+          <div className="bg-white rounded-2xl p-7 shadow-subtle flex items-center justify-between gap-4 group hover:shadow-floating transition-all duration-500 cursor-default sm:col-span-2 lg:col-span-1">
+            <div>
+              <p className="text-[11px] font-semibold tracking-widest text-stone-400 uppercase mb-2">Inactive</p>
+              <p className="text-4xl font-light text-stone-800 tabular-nums">{inactiveCount}</p>
+              <p className="text-xs text-stone-500 font-light mt-2">Archived or paused</p>
+            </div>
+            <div className="p-4 bg-stone-50 rounded-full text-stone-400 group-hover:bg-sand-light group-hover:text-sand-text transition-colors shrink-0">
+              <span className="material-symbols-outlined font-light">pause_circle</span>
             </div>
           </div>
         </div>
@@ -199,25 +182,53 @@ export default function Page() {
           {isLoading ? (
             <div className="col-span-full py-12 text-center text-stone-400">Loading patients...</div>
           ) : filteredClients.length === 0 ? (
-            <div className="col-span-full py-12 text-center text-stone-400">
-              {clients.length === 0 ? "No patients found." : "No patients match your search."}
+            <div className="col-span-full flex flex-col items-center justify-center text-center py-16 px-6">
+              <div className="size-14 rounded-full bg-stone-50 border border-stone-100 flex items-center justify-center text-stone-300 mb-5">
+                <span className="material-symbols-outlined text-[28px] font-light">{searchQuery ? "search_off" : "groups"}</span>
+              </div>
+              {clients.length === 0 ? (
+                <>
+                  <h2 className="text-lg font-medium text-stone-700 mb-1">No patients yet</h2>
+                  <p className="text-sm text-stone-500 font-light max-w-xs mb-5">Add your first patient to start logging sessions and generating notes.</p>
+                  <button onClick={() => setIsClientModalOpen(true)} className="inline-flex items-center gap-2 px-5 py-2.5 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all">
+                    <span className="material-symbols-outlined text-[18px] font-light">add</span>
+                    New Patient
+                  </button>
+                </>
+              ) : searchQuery ? (
+                <>
+                  <h2 className="text-lg font-medium text-stone-700 mb-1">No matches found</h2>
+                  <p className="text-sm text-stone-500 font-light max-w-xs mb-5">No patients match &ldquo;{searchQuery}&rdquo;{activeFilter !== "all" ? ` in ${activeFilter}` : ""}.</p>
+                  <button onClick={() => setSearchQuery("")} className="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-stone-200 text-stone-600 text-sm font-medium rounded-xl hover:bg-stone-50 transition-all">
+                    <span className="material-symbols-outlined text-[18px] font-light">close</span>
+                    Clear search
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-lg font-medium text-stone-700 mb-1">No {activeFilter} patients</h2>
+                  <p className="text-sm text-stone-500 font-light max-w-xs">There are no patients in this view right now.</p>
+                </>
+              )}
             </div>
           ) : (
             filteredClients.map((client) => (
               <div key={client.id} className="bg-white rounded-2xl shadow-subtle p-8 flex flex-col justify-between hover:shadow-floating transition-all duration-500 border border-transparent hover:border-stone-50">
                 <div className="mb-8">
-                  <div className="flex items-start justify-between mb-6">
-                    <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] font-medium uppercase tracking-wide ${client.status === 'active'
+                  <div className="flex items-start justify-between gap-3 mb-6">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="size-11 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center text-sm font-medium shrink-0">
+                        {client.name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()}
+                      </div>
+                      <h2 className="text-lg font-medium text-stone-800 leading-tight truncate">{client.name}</h2>
+                    </div>
+                    <span className={`shrink-0 inline-flex items-center px-3 py-1 rounded-full text-[10px] font-medium uppercase tracking-wide ${client.status === 'active'
                       ? 'bg-sage-light text-sage-text'
                       : 'bg-sand-light text-sand-text'
                       }`}>
                       {client.status || 'Unknown'}
                     </span>
-                    <div className="size-10 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center text-sm font-medium">
-                      {client.name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()}
-                    </div>
                   </div>
-                  <h3 className="text-xl font-medium text-stone-800 mb-3">{client.name}</h3>
                   <div className="flex flex-col gap-2 mb-8 text-sm text-stone-500 font-light">
                     {client.phone && (
                       <div className="flex items-center gap-2.5">
@@ -257,8 +268,8 @@ export default function Page() {
             <div className="size-14 rounded-full bg-white shadow-sm flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300">
               <span className="material-symbols-outlined text-stone-400 text-[26px] font-light">add</span>
             </div>
-            <h3 className="text-lg font-medium text-stone-600 mb-2">Schedule Session</h3>
-            <p className="text-sm text-stone-400 text-center font-light max-w-[200px]">Add a new appointment for an existing or new profile</p>
+            <h2 className="text-lg font-medium text-stone-600 mb-2">Schedule Session</h2>
+            <p className="text-sm text-stone-500 text-center font-light max-w-[200px]">Add a new appointment for an existing or new profile</p>
           </div>
         </div>
         <div className="mt-12 flex items-center justify-between border-t border-stone-100 pt-8">
@@ -275,50 +286,33 @@ export default function Page() {
       </main>
 
       {isClientModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsClientModalOpen(false)}></div>
-          <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[85svh]">
-            <div className="px-6 pt-6 sm:px-8 sm:pt-8 pb-4 flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-2xl font-serif text-slate-800 tracking-tight">New Patient Profile</h3>
-                <p className="text-sm text-slate-500 mt-1 font-light">Add a client to your directory.</p>
-              </div>
-              <button onClick={() => setIsClientModalOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors p-2 rounded-full hover:bg-black/5 bg-transparent">
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
-
-            <ClientForm
-              onSubmit={handleCreateClient}
-              onCancel={() => setIsClientModalOpen(false)}
-              isLoading={isCreatingClient}
-            />
-          </div>
-        </div>
+        <Modal
+          onClose={() => setIsClientModalOpen(false)}
+          title="New Patient Profile"
+          subtitle="Add a client to your directory."
+          size="2xl"
+        >
+          <ClientForm
+            onSubmit={handleCreateClient}
+            onCancel={() => setIsClientModalOpen(false)}
+            isLoading={isCreatingClient}
+          />
+        </Modal>
       )}
 
       {isSessionModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 glass-backdrop transition-opacity" onClick={() => setIsSessionModalOpen(false)}></div>
-          <div className="relative w-full max-w-xl bg-warm-neutral rounded-2xl shadow-float overflow-hidden transform transition-all scale-100 opacity-100 border border-white/60 flex flex-col max-h-[85svh]">
-            <div className="px-6 pt-6 sm:px-8 sm:pt-8 pb-4 flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-2xl font-serif text-slate-800 tracking-tight">New Session</h3>
-                <p className="text-sm text-slate-500 mt-1 font-light">Let&apos;s get the details ready.</p>
-              </div>
-              <button onClick={() => setIsSessionModalOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors p-2 rounded-full hover:bg-black/5 bg-transparent">
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
-
-            <SessionForm
-              clients={clients}
-              onSubmit={handleCreateSession}
-              onCancel={() => setIsSessionModalOpen(false)}
-              isLoading={isCreatingSession}
-            />
-          </div>
-        </div>
+        <Modal
+          onClose={() => setIsSessionModalOpen(false)}
+          title="New Session"
+          subtitle="Let's get the details ready."
+        >
+          <SessionForm
+            clients={clients}
+            onSubmit={handleCreateSession}
+            onCancel={() => setIsSessionModalOpen(false)}
+            isLoading={isCreatingSession}
+          />
+        </Modal>
       )}
     </>
   );
