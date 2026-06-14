@@ -19,7 +19,7 @@ import type { Client } from "../../lib/types/api";
 import { SessionIngestion } from "../components/session/SessionIngestion";
 import { RecoveryBanner } from "../components/session/RecoveryBanner";
 
-type TabKey = "transcript" | "notes" | "insights";
+type TabKey = "transcript" | "notes";
 
 function statusBadge(status: string) {
   const map: Record<string, { bg: string; text: string; label: string }> = {
@@ -262,37 +262,29 @@ function SessionDetailInner() {
 
   const hasTranscript = transcription && transcription.transcript && transcription.transcript.length > 0;
   const documentationArtifact = artifacts.find(a => a.artifact_type === "documentation");
-  const analysisArtifact = artifacts.find(a => a.artifact_type === "analysis");
-  const summaryArtifact = artifacts.find(a => a.artifact_type === "summary");
   const hasAudio = !!(session?.audio_file_path);
 
-  const featureToTab: Record<string, TabKey> = {
-    summary: "notes",
-    documentation: "notes",
-    analysis: "insights",
-  };
-
-  async function handleFeatureClick(feature: 'analysis' | 'summary' | 'documentation', forceRegenerate: boolean = false) {
+  async function handleGenerateDocumentation(forceRegenerate: boolean = false) {
     if (!sessionId || !hasTranscript || runningFeature) return;
 
-    if (!forceRegenerate) {
-      const existing = artifacts.find(a => a.artifact_type === feature);
-      if (existing) {
-        setActiveTab(featureToTab[feature] || "notes");
-        return;
-      }
+    // Already generated and not explicitly regenerating — just show it.
+    if (!forceRegenerate && documentationArtifact) {
+      setActiveTab("notes");
+      return;
     }
 
-    setRunningFeature(feature);
+    setRunningFeature("documentation");
     try {
-      await sessionsService.runFeature(sessionId, feature,
-        feature === "documentation" && selectedTemplateId ? selectedTemplateId : undefined
+      await sessionsService.runFeature(
+        sessionId,
+        "documentation",
+        selectedTemplateId || undefined
       );
       const refreshed = await sessionsService.getArtifacts(sessionId);
       setArtifacts(refreshed.artifacts || []);
-      setActiveTab(featureToTab[feature] || "notes");
+      setActiveTab("notes");
     } catch (e: any) {
-      console.error(`Failed to run ${feature}:`, e);
+      console.error("Failed to generate documentation:", e);
     } finally {
       setRunningFeature(null);
     }
@@ -440,7 +432,7 @@ function SessionDetailInner() {
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 py-6 md:px-8 md:py-10 flex flex-col min-h-0">
         {/* Archived Banner */}
         {session.is_archived && (
-          <div className="mb-6 bg-stone-100 border border-stone-200 rounded-2xl px-6 py-4 flex items-center justify-between gap-4">
+          <div className="mb-6 bg-stone-100 border border-stone-200 rounded-2xl px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <span className="material-symbols-outlined text-stone-500 text-[24px] mt-0.5 shrink-0">inventory_2</span>
               <div>
@@ -497,7 +489,7 @@ function SessionDetailInner() {
           </div>
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-8">
             <div>
-              <div className="flex items-center gap-4 mb-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mb-3">
                 <h1 className="text-3xl font-light text-stone-800 tracking-tight">{session.client_name}</h1>
                 {statusBadge(session.status)}
                 {hasAudio && (
@@ -570,7 +562,7 @@ function SessionDetailInner() {
                   </>
                 )}
               </div>
-              <div className="flex items-center gap-6 text-stone-500 text-sm font-light">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-stone-500 text-sm font-light">
                 <span className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[18px] text-stone-300">calendar_today</span>
                   {formatDate(session.session_date)}
@@ -597,148 +589,67 @@ function SessionDetailInner() {
         </div>
 
 
-        {/* Main Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Sidebar */}
-          <div className="lg:col-span-4 flex flex-col gap-6 lg:sticky lg:top-28">
-
-            {/* Processing & Analysis */}
-            <div className="bg-white rounded-2xl shadow-subtle flex-1 flex flex-col">
-              <div className="px-6 py-4 border-b border-stone-50">
-                <h3 className="font-medium text-stone-800 text-sm flex items-center gap-2">
-                  <span className="material-symbols-outlined text-stone-400 text-[20px]">psychology</span>
-                  Processing &amp; Analysis
-                </h3>
+        {/* Main Content — Tabs */}
+        <div className="flex flex-col min-h-[400px] h-[500px] lg:h-[calc(100svh-14rem)] print:h-auto print:min-h-0">
+          <div className="bg-white rounded-2xl shadow-subtle flex-1 flex flex-col overflow-hidden border border-stone-100/60 print:overflow-visible">
+            {/* Tab Header */}
+            <div className="px-6 pt-4 lg:px-8 lg:pt-6 pb-0 border-b border-stone-50 flex items-center justify-between bg-white">
+              <div className="flex gap-5 sm:gap-6 overflow-x-auto min-w-0">
+                <TabButton active={activeTab === "transcript"} disabled={!hasTranscript} onClick={() => setActiveTab("transcript")}>
+                  Transcript
+                </TabButton>
+                <TabButton active={activeTab === "notes"} disabled={false} onClick={() => setActiveTab("notes")}>
+                  Documentation
+                </TabButton>
               </div>
-              <div className="p-2 flex-1">
-                <div className="flex flex-col gap-0.5">
-                  <FeatureRow
-                    icon="summarize"
-                    title="Clinical Summary"
-                    description="Key highlights from transcript"
-                    unlocked={!!hasTranscript}
-                    done={!!summaryArtifact}
-                    loading={runningFeature === "summary"}
-                    onClick={() => handleFeatureClick("summary")}
-                  />
-                  <FeatureRow
-                    icon="analytics"
-                    title="Sentiment Analysis"
-                    description="Emotional patterns & themes"
-                    unlocked={!!hasTranscript}
-                    done={!!analysisArtifact}
-                    loading={runningFeature === "analysis"}
-                    onClick={() => handleFeatureClick("analysis")}
-                  />
-                  <div className="mt-2 pt-2 border-t border-dashed border-stone-100">
-                    {templates.length > 0 && (
-                      <div className="px-4 py-2 flex items-center gap-2">
-                        <span className="material-symbols-outlined text-stone-300 text-[16px]">draft</span>
-                        <select
-                          value={selectedTemplateId}
-                          onChange={(e) => setSelectedTemplateId(e.target.value)}
-                          className="flex-1 text-xs text-stone-600 bg-transparent border border-stone-200 rounded-lg px-2 py-1.5 focus:outline-none focus:border-stone-400 transition-colors font-medium"
-                        >
-                          <option value="">Default (SOAP)</option>
-                          {templates.map(t => (
-                            <option key={t._id} value={t._id}>{t.name}</option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                    <FeatureRow
-                      icon="description"
-                      title="Documentation"
-                      description="Generate SOAP/DAP notes"
-                      unlocked={!!hasTranscript}
-                      done={!!documentationArtifact}
-                      loading={runningFeature === "documentation"}
-                      onClick={() => handleFeatureClick("documentation")}
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="px-6 py-4 bg-stone-50/50 rounded-b-2xl border-t border-stone-50 text-center">
-                <p className="text-[11px] text-stone-400 flex items-center justify-center gap-1.5">
-                  <span className="material-symbols-outlined text-[14px]">info</span>
-                  {hasTranscript ? "AI processing available" : "Upload audio to enable AI processing"}
-                </p>
+              <div className="pb-2 flex gap-1 shrink-0">
+                <button
+                  onClick={() => window.print()}
+                  disabled={!documentationArtifact}
+                  className={`p-2 transition-colors ${documentationArtifact ? "text-stone-300 hover:text-stone-500" : "text-stone-200 cursor-not-allowed"}`}
+                  title="Print"
+                >
+                  <span className="material-symbols-outlined text-[20px]">print</span>
+                </button>
+                <button
+                  onClick={handleExport}
+                  disabled={!documentationArtifact || copyFeedback}
+                  className={`p-2 transition-colors ${copyFeedback ? "text-sage-text" : documentationArtifact ? "text-stone-300 hover:text-stone-500" : "text-stone-200 cursor-not-allowed"}`}
+                  title={copyFeedback ? "Copied!" : "Copy to clipboard"}
+                >
+                  <span className="material-symbols-outlined text-[20px]">{copyFeedback ? "check_circle" : "ios_share"}</span>
+                </button>
               </div>
             </div>
-          </div>
 
-          {/* Right Content Area - Tabs */}
-          <div className="lg:col-span-8 flex flex-col min-h-[400px] h-[500px] lg:h-[calc(100svh-14rem)]">
-            <div className="bg-white rounded-2xl shadow-subtle flex-1 flex flex-col overflow-hidden border border-stone-100/60">
-              {/* Tab Header */}
-              <div className="px-6 pt-4 lg:px-8 lg:pt-6 pb-0 border-b border-stone-50 flex items-center justify-between bg-white">
-                <div className="flex gap-6">
-                  <TabButton active={activeTab === "transcript"} disabled={!hasTranscript} onClick={() => setActiveTab("transcript")}>
-                    Transcript
-                  </TabButton>
-                  <TabButton active={activeTab === "notes"} disabled={false} onClick={() => setActiveTab("notes")}>
-                    Documentation
-                  </TabButton>
-                  <TabButton active={activeTab === "insights"} disabled={!analysisArtifact} onClick={() => setActiveTab("insights")}>
-                    Insights
-                  </TabButton>
-                </div>
-                <div className="pb-2 flex gap-1">
-                  <button
-                    onClick={() => window.print()}
-                    disabled={!documentationArtifact}
-                    className={`p-2 transition-colors ${documentationArtifact ? "text-stone-300 hover:text-stone-500" : "text-stone-200 cursor-not-allowed"}`}
-                    title="Print"
-                  >
-                    <span className="material-symbols-outlined text-[20px]">print</span>
-                  </button>
-                  <button
-                    onClick={handleExport}
-                    disabled={!documentationArtifact || copyFeedback}
-                    className={`p-2 transition-colors ${copyFeedback ? "text-sage-text" : documentationArtifact ? "text-stone-300 hover:text-stone-500" : "text-stone-200 cursor-not-allowed"}`}
-                    title={copyFeedback ? "Copied!" : "Copy to clipboard"}
-                  >
-                    <span className="material-symbols-outlined text-[20px]">{copyFeedback ? "check_circle" : "ios_share"}</span>
-                  </button>
-                </div>
-              </div>
+            {/* Tab Content */}
+            <div className="flex-1 overflow-y-auto print:overflow-visible">
+              {activeTab === "transcript" && (
+                hasTranscript ? (
+                  <TranscriptView segments={transcription!.transcript} currentTime={currentTime} isPlaying={isPlaying} speakerFlipped={speakerFlipped} onToggleSpeaker={() => setSpeakerFlipped(f => !f)} onSeekAndPlay={(t) => { seekTo(t); const el = audioRef.current; if (el && el.paused) { el.play(); setIsPlaying(true); } }} onEditSegment={handleSegmentEdit} />
+                ) : (
+                  <SessionIngestion sessionId={sessionId!} onUploadComplete={() => window.location.reload()} />
+                )
+              )}
 
-              {/* Tab Content */}
-              <div className="flex-1 overflow-y-auto">
-                {activeTab === "transcript" && (
-                  hasTranscript ? (
-                    <TranscriptView segments={transcription!.transcript} currentTime={currentTime} isPlaying={isPlaying} speakerFlipped={speakerFlipped} onToggleSpeaker={() => setSpeakerFlipped(f => !f)} onSeekAndPlay={(t) => { seekTo(t); const el = audioRef.current; if (el && el.paused) { el.play(); setIsPlaying(true); } }} onEditSegment={handleSegmentEdit} />
-                  ) : (
-                    <SessionIngestion sessionId={sessionId!} onUploadComplete={() => window.location.reload()} />
-                  )
-                )}
-
-                {activeTab === "notes" && (
-                  <DocumentationView
-                    artifact={documentationArtifact ?? null}
-                    onSourceClick={handleSourceClick}
-                    onRegenerate={() => handleFeatureClick("documentation", true)}
-                    isRegenerating={runningFeature === "documentation"}
-                    notesText={notesText}
-                    onNotesChange={setNotesText}
-                    onSaveNotes={handleSaveNotes}
-                    notesSaving={notesSaving}
-                    notesSaved={notesSaved}
-                  />
-                )}
-
-                {activeTab === "insights" && (
-                  analysisArtifact ? (
-                    <ArtifactView artifact={analysisArtifact} />
-                  ) : (
-                    <EmptyState
-                      icon="analytics"
-                      title="No Insights Yet"
-                      description="Run Sentiment Analysis to generate emotional patterns and themes from the transcript."
-                    />
-                  )
-                )}
-              </div>
+              {activeTab === "notes" && (
+                <DocumentationView
+                  artifact={documentationArtifact ?? null}
+                  hasTranscript={!!hasTranscript}
+                  templates={templates}
+                  selectedTemplateId={selectedTemplateId}
+                  onSelectTemplate={setSelectedTemplateId}
+                  onSourceClick={handleSourceClick}
+                  onGenerate={() => handleGenerateDocumentation(false)}
+                  onRegenerate={() => handleGenerateDocumentation(true)}
+                  isRegenerating={runningFeature === "documentation"}
+                  notesText={notesText}
+                  onNotesChange={setNotesText}
+                  onSaveNotes={handleSaveNotes}
+                  notesSaving={notesSaving}
+                  notesSaved={notesSaved}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -789,7 +700,7 @@ function TabButton({ active, disabled, onClick, children }: { active: boolean; d
     <button
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
-      className={`pb-3 text-xs font-semibold tracking-wide uppercase border-b-2 transition-colors ${active
+      className={`pb-3 text-xs font-semibold tracking-wide uppercase border-b-2 transition-colors whitespace-nowrap shrink-0 ${active
         ? "text-stone-800 border-stone-800"
         : disabled
           ? "text-stone-300 border-transparent cursor-not-allowed"
@@ -801,29 +712,22 @@ function TabButton({ active, disabled, onClick, children }: { active: boolean; d
   );
 }
 
-function FeatureRow({ icon, title, description, unlocked, done, loading, onClick }: { icon: string; title: string; description: string; unlocked: boolean; done: boolean; loading?: boolean; onClick?: () => void }) {
+function TemplatePicker({ templates, value, onChange, disabled }: { templates: NoteTemplate[]; value: string; onChange: (id: string) => void; disabled?: boolean }) {
+  if (templates.length === 0) return null;
   return (
-    <div
-      onClick={unlocked && !loading ? onClick : undefined}
-      className={`group px-4 py-3 rounded-xl flex items-start gap-3 transition-colors ${loading ? "bg-stone-50/80 cursor-wait" : unlocked ? "hover:bg-stone-50 cursor-pointer" : "opacity-50 cursor-not-allowed"
-        }`}
-    >
-      {loading ? (
-        <div className="size-5 border-2 border-stone-200 border-t-sage-text rounded-full animate-spin mt-0.5 flex-shrink-0"></div>
-      ) : (
-        <span className={`material-symbols-outlined text-[20px] mt-0.5 ${done ? "text-sage-text" : "text-stone-300"}`}>
-          {done ? "check_circle" : icon}
-        </span>
-      )}
-      <div className="flex-1">
-        <div className="flex items-center justify-between">
-          <h4 className="text-sm font-medium text-stone-700">{title}</h4>
-          {!unlocked && !loading && <span className="material-symbols-outlined text-stone-200 text-[16px]">lock</span>}
-          {loading && <span className="text-[10px] text-sand-text font-semibold uppercase tracking-wide animate-pulse">Generating…</span>}
-          {done && !loading && <span className="text-[10px] text-sage-text font-semibold uppercase tracking-wide">Done</span>}
-        </div>
-        <p className="text-xs text-stone-400 font-light mt-0.5">{loading ? "AI is processing the transcript…" : description}</p>
-      </div>
+    <div className="flex items-center gap-2">
+      <span className="material-symbols-outlined text-stone-300 text-[16px]">draft</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        className="text-xs text-stone-600 bg-transparent border border-stone-200 rounded-lg px-2 py-1.5 focus:outline-none focus:border-stone-400 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        <option value="">Default (SOAP)</option>
+        {templates.map((t) => (
+          <option key={t._id} value={t._id}>{t.name}</option>
+        ))}
+      </select>
     </div>
   );
 }
@@ -993,7 +897,12 @@ function SourceTag({ sources, onNavigate }: { sources: Record<string, string>; o
 
 function DocumentationView({
   artifact,
+  hasTranscript,
+  templates,
+  selectedTemplateId,
+  onSelectTemplate,
   onSourceClick,
+  onGenerate,
   onRegenerate,
   isRegenerating,
   notesText,
@@ -1003,7 +912,12 @@ function DocumentationView({
   notesSaved,
 }: {
   artifact: Artifact | null;
+  hasTranscript: boolean;
+  templates: NoteTemplate[];
+  selectedTemplateId: string;
+  onSelectTemplate: (id: string) => void;
   onSourceClick?: (segmentId: string) => void;
+  onGenerate: () => void;
   onRegenerate?: () => void;
   isRegenerating?: boolean;
   notesText: string;
@@ -1027,7 +941,8 @@ function DocumentationView({
               <span className="material-symbols-outlined text-sage-text text-[22px]">description</span>
               <h3 className="text-lg font-medium text-stone-800">{docFormat} Notes</h3>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap justify-end">
+              <TemplatePicker templates={templates} value={selectedTemplateId} onChange={onSelectTemplate} disabled={isRegenerating} />
               {onRegenerate && (
                 <button
                   onClick={onRegenerate}
@@ -1109,14 +1024,43 @@ function DocumentationView({
           )}
         </>
       ) : (
-        <div className="flex flex-col items-center justify-center py-12 text-center gap-4">
+        <div className="flex flex-col items-center justify-center py-12 text-center gap-5">
           <div className="size-12 bg-stone-50 border border-stone-100 rounded-xl flex items-center justify-center">
             <span className="material-symbols-outlined text-stone-300 text-2xl font-light">description</span>
           </div>
           <div>
             <p className="text-sm font-medium text-stone-600">No Documentation Yet</p>
-            <p className="text-xs text-stone-400 font-light mt-1">Run the Documentation feature to generate SOAP/DAP notes from the transcript.</p>
+            <p className="text-xs text-stone-400 font-light mt-1 max-w-xs mx-auto">
+              {hasTranscript
+                ? "Generate structured SOAP/DAP clinical notes directly from the transcript."
+                : "Upload or record audio to produce a transcript first, then generate notes."}
+            </p>
           </div>
+          {templates.length > 0 && (
+            <TemplatePicker templates={templates} value={selectedTemplateId} onChange={onSelectTemplate} disabled={isRegenerating} />
+          )}
+          <button
+            onClick={onGenerate}
+            disabled={!hasTranscript || isRegenerating}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium transition-all ${!hasTranscript
+                ? "bg-stone-100 text-stone-300 cursor-not-allowed"
+                : isRegenerating
+                  ? "bg-stone-100 text-stone-400 cursor-wait"
+                  : "bg-stone-800 text-stone-50 shadow-subtle hover:bg-stone-700 hover:shadow-floating"
+              }`}
+          >
+            {isRegenerating ? (
+              <>
+                <div className="size-4 border-2 border-stone-300 border-t-stone-500 rounded-full animate-spin"></div>
+                Generating Documentation…
+              </>
+            ) : (
+              <>
+                <span className="material-symbols-outlined text-[18px]">auto_awesome</span>
+                Generate Documentation
+              </>
+            )}
+          </button>
         </div>
       )}
 
@@ -1165,48 +1109,6 @@ function DocumentationView({
           className="w-full text-sm text-stone-700 leading-relaxed font-light bg-stone-50/50 border border-stone-100 rounded-xl px-4 py-3 resize-none focus:outline-none focus:border-stone-300 focus:ring-1 focus:ring-stone-200 focus:bg-white transition-all placeholder:text-stone-300"
         />
         <p className="text-[10px] text-stone-300 mt-2">Auto-saves when you click away.</p>
-      </div>
-    </div>
-  );
-}
-
-function ArtifactView({ artifact }: { artifact: Artifact }) {
-  const content = artifact.content;
-
-  return (
-    <div className="p-8 space-y-6">
-      <div className="flex items-center gap-3">
-        <span className="material-symbols-outlined text-blue-text text-[22px]">analytics</span>
-        <h3 className="text-lg font-medium text-stone-800 capitalize">{artifact.artifact_type}</h3>
-      </div>
-      <div className="bg-stone-50/50 rounded-xl p-6 border border-stone-100/50">
-        <pre className="text-sm text-stone-700 leading-relaxed font-light whitespace-pre-wrap font-sans">
-          {typeof content === "object" ? JSON.stringify(content, null, 2) : String(content)}
-        </pre>
-      </div>
-      <div className="flex items-center gap-3 text-[10px] text-stone-300 pt-4 border-t border-stone-100">
-        <span className="material-symbols-outlined text-[14px]">smart_toy</span>
-        Generated {formatRelative(artifact.created_at)} &middot; Status: {artifact.status}
-      </div>
-    </div>
-  );
-}
-
-function EmptyState({ icon, title, description }: { icon: string; title: string; description: string }) {
-  return (
-    <div className="flex-1 flex flex-col items-center justify-center p-12 text-center min-h-[400px] relative">
-      <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-      <div className="w-full max-w-md mx-auto relative z-10">
-        <div className="flex justify-center mb-8">
-          <div className="relative">
-            <div className="size-16 bg-white border border-stone-100 rounded-xl shadow-sm flex items-center justify-center transform rotate-3 z-10 relative">
-              <span className="material-symbols-outlined text-stone-300 text-3xl font-light">{icon}</span>
-            </div>
-            <div className="size-16 bg-stone-50 border border-stone-100 rounded-xl flex items-center justify-center absolute top-0 left-0 transform -rotate-6 -z-0"></div>
-          </div>
-        </div>
-        <h3 className="text-xl font-medium text-stone-700 mb-3">{title}</h3>
-        <p className="text-stone-400 font-light leading-relaxed text-sm">{description}</p>
       </div>
     </div>
   );

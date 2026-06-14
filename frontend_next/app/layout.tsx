@@ -1,10 +1,15 @@
-import type {Metadata} from 'next';
+import type {Metadata, Viewport} from 'next';
 import './globals.css';
 import {AuthGuard} from './components/AuthGuard';
 
 export const metadata: Metadata = {
   title: 'EmpathySpace - Serene Sessions Dashboard',
   description: 'Your peaceful space for clinical management.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default function RootLayout({children}: {children: React.ReactNode}) {

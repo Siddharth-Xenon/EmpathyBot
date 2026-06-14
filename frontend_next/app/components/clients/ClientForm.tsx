@@ -102,7 +102,7 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
     };
 
     return (
-        <form onSubmit={handleSubmit} className="flex flex-col h-full">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
             <div className="px-6 pb-6 sm:px-8 sm:pb-8 pt-2 overflow-y-auto flex-1">
                 {error && (
                     <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-xl text-sm border border-red-100 flex items-center gap-2">
@@ -332,7 +332,7 @@ export function ClientForm({ initialData, onSubmit, onCancel, isLoading }: Clien
                 </button>
                 <button type="submit"
                     disabled={isLoading || !name.trim() || !phone.trim()}
-                    className="flex items-center gap-2 bg-sage-green hover:bg-[#7a9186] text-white text-sm font-medium px-8 py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                    className="flex items-center justify-center gap-2 bg-sage-green hover:bg-[#7a9186] text-white text-sm font-medium whitespace-nowrap px-8 py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
                     <span>{isLoading ? "Saving..." : "Save Patient"}</span>
                     <span className="material-symbols-outlined text-[18px]">check</span>
                 </button>
