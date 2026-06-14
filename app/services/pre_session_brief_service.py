@@ -9,14 +9,18 @@ therapy session begins. Pulls data from three sources:
 3. Last session's summary artifact (if one exists)
 
 The brief is persisted as an artifact (artifact_type = "pre_session_brief")
-and re-fetched on subsequent requests. Regeneration only happens when
-explicitly requested via the `regenerate` flag.
+and re-fetched on subsequent requests, so it is NOT re-generated on every page
+visit. The cache is keyed to a fingerprint of the client's session log: the
+brief is reused as long as the session log is unchanged, and automatically
+regenerated the next time it is requested after a session is added or
+(re-)transcribed. A manual `regenerate=True` always forces a fresh brief.
 """
 
+import hashlib
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -54,21 +58,50 @@ class PreSessionBriefService:
         Returns:
             PreSessionBrief or None if no client history exists.
         """
-        # 1. Check for a cached brief (unless regenerating)
+        # Fingerprint of the current session log. A cached brief is only valid
+        # while this is unchanged — i.e. until a new session is added or an
+        # existing one is (re-)transcribed.
+        fingerprint = await self._compute_session_fingerprint(client_id)
+
+        # 1. Serve the cached brief, but only if it matches the current session
+        #    log (unless an explicit regeneration was requested).
         if not regenerate:
             cached = await self._get_cached(client_id)
             if cached is not None:
-                return cached
+                brief, cached_fingerprint = cached
+                if cached_fingerprint == fingerprint:
+                    return brief
+                # Session log changed since the brief was generated — fall
+                # through and regenerate so it reflects the new/transcribed
+                # session.
 
         # 2. Generate a fresh brief
         brief = await self._generate(client_id)
         if brief is None:
             return None
 
-        # 3. Persist the brief as an artifact
-        await self._persist(client_id, brief)
+        # 3. Persist the brief, tagged with the session-log fingerprint it was
+        #    generated from, so the next request can tell whether it is stale.
+        await self._persist(client_id, brief, fingerprint)
 
         return brief
+
+    async def _compute_session_fingerprint(self, client_id: str) -> str:
+        """Build a stable hash of the client's session log.
+
+        The hash changes whenever a session is added or its transcription state
+        changes — a completed transcription flips the session status to
+        "transcribed" and bumps ``updated_at`` — so a cached brief is
+        invalidated exactly when the data it was built from changes. Archived
+        sessions are excluded (they don't feed the brief).
+        """
+        sessions = await self.session_repo.list_by_client(client_id)
+        parts = sorted(
+            f"{s.get('_id')}:{s.get('status')}:{s.get('updated_at')}"
+            for s in sessions
+        )
+        raw = "|".join(parts)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     # ── Core generation ────────────────────────────────────────
 
@@ -132,22 +165,33 @@ class PreSessionBriefService:
 
     # ── Persistence ────────────────────────────────────────────
 
-    async def _get_cached(self, client_id: str) -> Optional[PreSessionBrief]:
-        """Return the stored brief for this client, or None."""
+    async def _get_cached(
+        self, client_id: str
+    ) -> Optional[Tuple[PreSessionBrief, Optional[str]]]:
+        """Return the stored brief and its source fingerprint, or None.
+
+        The fingerprint is ``None`` for briefs persisted before fingerprinting
+        existed; the caller treats that as a mismatch and regenerates once.
+        """
         artifacts = await self.artifact_repo.get_by_client_and_type(
             client_id, ARTIFACT_TYPE
         )
         if not artifacts:
             return None
-        content = artifacts[0].get("content", {})
+        artifact = artifacts[0]
+        content = artifact.get("content", {})
         try:
-            return PreSessionBrief.model_validate(content)
+            brief = PreSessionBrief.model_validate(content)
         except Exception:
             logger.warning("Cached brief for client %s is malformed, will regenerate", client_id)
             return None
+        return brief, artifact.get("source_fingerprint")
 
-    async def _persist(self, client_id: str, brief: PreSessionBrief) -> None:
-        """Store (or replace) the brief as an artifact."""
+    async def _persist(
+        self, client_id: str, brief: PreSessionBrief, fingerprint: str
+    ) -> None:
+        """Store (or replace) the brief as an artifact, tagged with its
+        source-data fingerprint."""
         # Delete any existing brief artifacts for this client
         existing = await self.artifact_repo.get_by_client_and_type(
             client_id, ARTIFACT_TYPE
@@ -159,6 +203,7 @@ class PreSessionBriefService:
             client_id=client_id,
             artifact_type=ARTIFACT_TYPE,
             content=brief.model_dump(),
+            source_fingerprint=fingerprint,
         )
 
     # ── Private helpers ────────────────────────────────────────
