@@ -93,12 +93,14 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
                 )}
 
                 <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-5">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Who is this session for?</label>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Who is this session for?</p>
 
                     {preselectedClientId ? (
                         <div className="flex items-center gap-3 p-4 bg-sage-light/30 border border-sage-green/20 rounded-xl">
                             <div className="size-10 rounded-full bg-white text-sage-text flex items-center justify-center text-sm font-medium shadow-sm">
-                                {preselectedClientName ? preselectedClientName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : '👤'}
+                                {preselectedClientName
+                                    ? preselectedClientName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
+                                    : <span className="material-symbols-outlined text-[20px]">person</span>}
                             </div>
                             <div>
                                 <h4 className="text-sm font-medium text-slate-800">{preselectedClientName || 'Patient'}</h4>
@@ -107,10 +109,12 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
                         </div>
                     ) : (
                         <div className="relative group">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <label htmlFor="session-client" className="block text-xs font-medium text-slate-600 mb-1.5">Patient <span className="text-red-500" aria-hidden="true">*</span></label>
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-end pb-3 pointer-events-none">
                                 <span className="material-symbols-outlined text-sage-green text-[22px]">person_search</span>
                             </div>
                             <input
+                                id="session-client"
                                 value={clientNameInput}
                                 onChange={(e) => {
                                     setClientNameInput(e.target.value);
@@ -118,8 +122,9 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
                                 }}
                                 list="patients-list"
                                 className="block w-full pl-11 pr-4 py-3 bg-slate-50 border-0 rounded-xl text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sage-green/50 focus:bg-white transition-all"
-                                placeholder="Search or type new patient name..."
+                                placeholder="Search or type new patient name…"
                                 required
+                                aria-required="true"
                                 type="text"
                                 autoComplete="off"
                             />
@@ -134,13 +139,14 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
                     <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
-                        <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">When?</label>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">When?</p>
                         <div className="space-y-3">
                             <div className="relative">
                                 <span className="material-symbols-outlined absolute left-3 top-2.5 text-sage-green text-[18px]">calendar_today</span>
                                 <input
                                     value={sessionDate}
                                     onChange={(e) => setSessionDate(e.target.value)}
+                                    aria-label="Session date"
                                     className="block w-full pl-10 pr-3 py-2 bg-slate-50 border-0 rounded-lg text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
                                     type="date"
                                     required
@@ -151,6 +157,7 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
                                 <input
                                     value={sessionTime}
                                     onChange={(e) => setSessionTime(e.target.value)}
+                                    aria-label="Session time"
                                     className="block w-full pl-10 pr-3 py-2 bg-slate-50 border-0 rounded-lg text-sm text-slate-700 focus:ring-1 focus:ring-sage-green/50 focus:bg-white transition-colors"
                                     type="time"
                                     required
@@ -160,7 +167,7 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
                     </div>
 
                     <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col">
-                        <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">How?</label>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">How?</p>
                         <div className="space-y-2 flex-1 flex flex-col justify-center">
                             <label className="relative flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-all bg-sage-soft/60 border border-transparent hover:border-sage-green/30">
                                 <input defaultChecked className="size-4 text-sage-green border-gray-300 focus:ring-sage-green" name="session_type" type="radio" />
@@ -206,7 +213,7 @@ export function SessionForm({ clients, preselectedClientId, preselectedClientNam
                 <button
                     type="submit"
                     disabled={isLoading || (!preselectedClientId && !clientNameInput.trim())}
-                    className="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium whitespace-nowrap px-8 py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex items-center justify-center gap-2 bg-stone-800 hover:bg-stone-700 text-stone-50 text-sm font-medium whitespace-nowrap px-8 py-2.5 rounded-xl shadow-subtle hover:shadow-floating transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <span>{isLoading ? "Starting..." : "Start Session"}</span>
                     <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
