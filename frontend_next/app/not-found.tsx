@@ -12,7 +12,7 @@ export default function NotFound() {
                 The page you&apos;re looking for doesn&apos;t exist or may have moved. Let&apos;s get you back to your patients.
             </p>
             <Link
-                href="/"
+                href="/dashboard"
                 className="inline-flex items-center gap-2 px-6 py-3 bg-stone-800 text-stone-50 text-sm font-medium rounded-xl shadow-subtle hover:bg-stone-700 hover:shadow-floating transition-all"
             >
                 <span className="material-symbols-outlined text-[18px] font-light">arrow_back</span>

@@ -384,7 +384,7 @@ function SessionDetailInner() {
             <span className="material-symbols-outlined text-stone-300 text-5xl">error_outline</span>
             <h2 className="text-xl font-medium text-stone-700">Session Not Found</h2>
             <p className="text-stone-400 font-light text-sm">{error || "Could not load the session."}</p>
-            <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors mt-4">
+            <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors mt-4">
               <span className="material-symbols-outlined text-[18px]">arrow_back</span>
               Back to Dashboard
             </Link>
@@ -439,7 +439,7 @@ function SessionDetailInner() {
         <div className="mb-10 space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-medium text-stone-400">
-              <Link className="hover:text-stone-600 transition-colors" href="/">Dashboard</Link>
+              <Link className="hover:text-stone-600 transition-colors" href="/dashboard">Dashboard</Link>
               <span className="text-stone-300">/</span>
               <span className="text-stone-600">{session.client_name}</span>
             </div>

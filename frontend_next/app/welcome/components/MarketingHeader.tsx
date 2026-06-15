@@ -42,14 +42,17 @@ export function MarketingHeader() {
             </a>
           ))}
         </nav>
-        <a
-          href="#waitlist"
-          className="btn-dark"
-          style={{ padding: "11px 20px", fontSize: 14 }}
-          onClick={(e) => scrollToId(e, "waitlist")}
-        >
-          Request access
-        </a>
+        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+          <a href="/dashboard" className="btn-ghost" style={{ fontSize: 14 }}>Sign in</a>
+          <a
+            href="#waitlist"
+            className="btn-dark"
+            style={{ padding: "11px 20px", fontSize: 14 }}
+            onClick={(e) => scrollToId(e, "waitlist")}
+          >
+            Request access
+          </a>
+        </div>
       </div>
     </header>
   );

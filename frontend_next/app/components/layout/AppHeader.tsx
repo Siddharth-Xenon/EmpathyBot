@@ -9,7 +9,7 @@ type NavItem = { label: string; href: string; enabled: boolean };
 // The dashboard IS the patient directory, so it's the only built top-level route today.
 // Schedule/Settings are surfaced but clearly marked "Soon" instead of shipping dead `#` links.
 const NAV_ITEMS: NavItem[] = [
-    { label: "Dashboard", href: "/", enabled: true },
+    { label: "Dashboard", href: "/dashboard", enabled: true },
     { label: "Schedule", href: "/schedule", enabled: false },
     { label: "Settings", href: "/settings", enabled: false },
 ];
@@ -51,15 +51,16 @@ export function AppHeader() {
         window.location.href = "/";
     }
 
-    // The /welcome marketing landing renders its own header, so suppress the app chrome there.
-    if (pathname?.startsWith("/welcome")) {
+    // The marketing landing (now at "/", plus the legacy "/welcome" redirect) renders its
+    // own header, so suppress the app chrome there.
+    if (pathname === "/" || pathname?.startsWith("/welcome")) {
         return null;
     }
 
     return (
         <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-6 py-4 md:px-10 md:py-6 sticky top-0 z-50 border-b border-stone-100/50">
             <div className="flex items-center gap-12">
-                <Link href="/" className="flex items-center gap-3 group" aria-label="EmpathySpace — go to dashboard">
+                <Link href="/dashboard" className="flex items-center gap-3 group" aria-label="EmpathySpace — go to dashboard">
                     <div className="size-9 bg-stone-100 rounded-xl flex items-center justify-center text-stone-600 group-hover:bg-sage-light group-hover:text-sage-text transition-colors">
                         <span className="material-symbols-outlined text-[20px] font-light">spa</span>
                     </div>

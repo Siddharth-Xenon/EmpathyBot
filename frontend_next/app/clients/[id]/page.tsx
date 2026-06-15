@@ -166,7 +166,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                 <span className="material-symbols-outlined text-[48px] text-red-300 mb-4">error</span>
                 <h2 className="text-2xl font-medium text-stone-800 mb-2">Patient Not Found</h2>
                 <p className="text-stone-500 mb-8">{error || "The requested patient profile could not be loaded."}</p>
-                <Link href="/" className="px-6 py-2.5 bg-stone-100 text-stone-600 rounded-xl hover:bg-stone-200 transition-colors font-medium">
+                <Link href="/dashboard" className="px-6 py-2.5 bg-stone-100 text-stone-600 rounded-xl hover:bg-stone-200 transition-colors font-medium">
                     Return to Directory
                 </Link>
             </div>
@@ -192,12 +192,12 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
 
             {/* Header / Breadcrumbs */}
             <div className="flex items-center gap-4">
-                <Link href="/" className="p-2 rounded-xl bg-white text-stone-400 hover:text-stone-700 hover:shadow-subtle transition-all flex items-center justify-center">
+                <Link href="/dashboard" className="p-2 rounded-xl bg-white text-stone-400 hover:text-stone-700 hover:shadow-subtle transition-all flex items-center justify-center">
                     <span className="material-symbols-outlined text-[20px] font-light">arrow_back</span>
                 </Link>
                 <div>
                     <div className="flex items-center gap-2 text-xs uppercase tracking-widest font-medium text-stone-400 mb-1">
-                        <Link href="/" className="hover:text-stone-600 transition-colors">Directory</Link>
+                        <Link href="/dashboard" className="hover:text-stone-600 transition-colors">Directory</Link>
                         <span className="text-stone-300">/</span>
                         <span className="text-stone-600">Profile</span>
                     </div>
