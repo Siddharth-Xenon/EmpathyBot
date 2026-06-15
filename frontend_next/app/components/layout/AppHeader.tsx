@@ -51,6 +51,11 @@ export function AppHeader() {
         window.location.href = "/";
     }
 
+    // The /welcome marketing landing renders its own header, so suppress the app chrome there.
+    if (pathname?.startsWith("/welcome")) {
+        return null;
+    }
+
     return (
         <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-6 py-4 md:px-10 md:py-6 sticky top-0 z-50 border-b border-stone-100/50">
             <div className="flex items-center gap-12">
