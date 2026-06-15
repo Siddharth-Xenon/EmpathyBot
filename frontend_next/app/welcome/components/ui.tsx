@@ -1,12 +1,18 @@
 "use client";
 
 /**
- * Shared building blocks for the /welcome landing: a Material Symbols icon,
- * motion variants, and small reveal/stagger wrappers built on `motion`.
+ * Shared building blocks for the landing page: a Material Symbols icon, motion
+ * variants, and reveal/stagger wrappers.
+ *
+ * Hydration note: framer-motion's `initial` styles are server-rendered as inline
+ * opacity/transform, which won't match React's client render and throws a
+ * hydration mismatch. So the motion wrappers below only switch on AFTER the
+ * client has mounted — the server and first client render are identical plain
+ * markup, and the animations are a progressive enhancement.
  */
 
 import { motion, useReducedMotion, type Variants } from "motion/react";
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 const EASE = [0.2, 0.7, 0.2, 1] as const;
 
@@ -58,6 +64,14 @@ export function Icon({
   );
 }
 
+/** True only once mounted on the client and the user hasn't asked to reduce motion. */
+function useAnimateReady() {
+  const reduce = useReducedMotion();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted && !reduce;
+}
+
 /** Fades + lifts its children into view once, respecting reduced-motion. */
 export function Reveal({
   children,
@@ -65,25 +79,23 @@ export function Reveal({
   style,
   variants = fadeUp,
   amount = 0.18,
-  delay,
 }: {
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
   variants?: Variants;
   amount?: number;
-  delay?: number;
 }) {
-  const reduce = useReducedMotion();
+  const ready = useAnimateReady();
+  if (!ready) return <div className={className} style={style}>{children}</div>;
   return (
     <motion.div
       className={className}
       style={style}
-      initial={reduce ? false : "hidden"}
+      initial="hidden"
       whileInView="show"
       viewport={{ once: true, amount }}
       variants={variants}
-      transition={delay ? { delay } : undefined}
     >
       {children}
     </motion.div>
@@ -102,12 +114,13 @@ export function Stagger({
   style?: CSSProperties;
   amount?: number;
 }) {
-  const reduce = useReducedMotion();
+  const ready = useAnimateReady();
+  if (!ready) return <div className={className} style={style}>{children}</div>;
   return (
     <motion.div
       className={className}
       style={style}
-      initial={reduce ? false : "hidden"}
+      initial="hidden"
       whileInView="show"
       viewport={{ once: true, amount }}
       variants={staggerParent}
@@ -129,6 +142,8 @@ export function Tile({
   style?: CSSProperties;
   variants?: Variants;
 }) {
+  const ready = useAnimateReady();
+  if (!ready) return <div className={className} style={style}>{children}</div>;
   return (
     <motion.div className={className} style={style} variants={variants}>
       {children}

@@ -180,6 +180,22 @@
 .welcome .mkt-footer { border-top: 1px solid #eceae6; padding: 38px 0; color: #9a948c; font-size: 13.5px; }
 .welcome .frow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 
+/* hero entrance — CSS-driven so SSR markup matches the first client render
+   (no framer-motion initial styles to mismatch during hydration) */
+.welcome .fade-up { opacity: 0; transform: translateY(18px); animation: wl-rise .8s cubic-bezier(.2, .7, .2, 1) forwards; }
+.welcome .fade-up.s1 { animation-delay: .05s; }
+.welcome .fade-up.s2 { animation-delay: .14s; }
+.welcome .fade-up.s3 { animation-delay: .23s; }
+.welcome .fade-up.s4 { animation-delay: .32s; }
+.welcome .fade-up.s5 { animation-delay: .42s; }
+.welcome .fade-up.s6 { animation-delay: .50s; }
+.welcome .fade-up.s7 { animation-delay: .58s; }
+.welcome .fade-up.s8 { animation-delay: .66s; }
+@keyframes wl-rise { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .welcome .fade-up { opacity: 1; transform: none; animation: none; }
+}
+
 /* ambient waveform pulse on the hero recorder */
 @media (prefers-reduced-motion: no-preference) {
   .welcome .wave i { animation: wl-wave 1.2s ease-in-out infinite alternate; }
