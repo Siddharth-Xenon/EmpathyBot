@@ -25,7 +25,7 @@ export default function RegisterPage() {
         setSubmitting(true);
         try {
             await authService.register({ name, email, password });
-            router.replace("/");
+            router.replace("/dashboard");
         } catch (err) {
             setError(err instanceof Error ? err.message : "Registration failed");
             setSubmitting(false);

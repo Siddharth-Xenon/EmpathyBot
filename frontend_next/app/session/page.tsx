@@ -88,6 +88,8 @@ function SessionDetailInner() {
   const secRef = useRef<HTMLInputElement | null>(null);
 
   function fmtTime(s: number) {
+    // Audio duration can be Infinity/NaN before metadata resolves (esp. streamed/webm blobs).
+    if (!Number.isFinite(s) || s < 0) return "0:00";
     const m = Math.floor(s / 60);
     const sec = Math.floor(s % 60);
     return `${m}:${String(sec).padStart(2, "0")}`;
@@ -395,7 +397,6 @@ function SessionDetailInner() {
   if (isLoading) {
     return (
       <div className="bg-warm-white font-sans min-h-screen flex flex-col">
-        <Header />
         <main className="flex-1 flex items-center justify-center">
           <div className="text-center space-y-4">
             <div className="size-10 border-2 border-stone-200 border-t-stone-500 rounded-full animate-spin mx-auto"></div>
@@ -409,13 +410,12 @@ function SessionDetailInner() {
   if (error || !session) {
     return (
       <div className="bg-warm-white font-sans min-h-screen flex flex-col">
-        <Header />
         <main className="flex-1 flex items-center justify-center">
           <div className="text-center space-y-4 max-w-md">
             <span className="material-symbols-outlined text-stone-300 text-5xl">error_outline</span>
             <h2 className="text-xl font-medium text-stone-700">Session Not Found</h2>
             <p className="text-stone-400 font-light text-sm">{error || "Could not load the session."}</p>
-            <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors mt-4">
+            <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors mt-4">
               <span className="material-symbols-outlined text-[18px]">arrow_back</span>
               Back to Dashboard
             </Link>
@@ -428,7 +428,6 @@ function SessionDetailInner() {
   return (
     <div className="bg-warm-white font-sans text-stone-700 antialiased min-h-screen flex flex-col">
       <RecoveryBanner currentSessionId={sessionId || undefined} />
-      <Header />
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 py-6 md:px-8 md:py-10 flex flex-col min-h-0">
         {/* Archived Banner */}
         {session.is_archived && (
@@ -471,7 +470,7 @@ function SessionDetailInner() {
         <div className="mb-10 space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-medium text-stone-400">
-              <Link className="hover:text-stone-600 transition-colors" href="/">Dashboard</Link>
+              <Link className="hover:text-stone-600 transition-colors" href="/dashboard">Dashboard</Link>
               <span className="text-stone-300">/</span>
               <span className="text-stone-600">{session.client_name}</span>
             </div>
@@ -499,7 +498,22 @@ function SessionDetailInner() {
                       src={audioObjectUrl ?? undefined}
                       onEnded={() => setIsPlaying(false)}
                       onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                      onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                      onLoadedMetadata={(e) => {
+                        const el = e.currentTarget;
+                        if (Number.isFinite(el.duration)) {
+                          setDuration(el.duration);
+                          return;
+                        }
+                        // Streamed/webm blobs report Infinity until forced — nudge the
+                        // browser to compute the real duration, then reset to the start.
+                        const resolve = () => {
+                          el.removeEventListener("timeupdate", resolve);
+                          el.currentTime = 0;
+                          setDuration(Number.isFinite(el.duration) ? el.duration : 0);
+                        };
+                        el.addEventListener("timeupdate", resolve);
+                        el.currentTime = 1e101;
+                      }}
                       preload="metadata"
                     />
                     <span className="w-px h-5 bg-stone-200"></span>
@@ -659,41 +673,6 @@ function SessionDetailInner() {
 }
 
 /* ────────────────────── Sub-components ────────────────────── */
-
-function Header() {
-  return (
-    <header className="flex items-center justify-between whitespace-nowrap bg-warm-white/80 backdrop-blur-md px-6 py-4 md:px-10 md:py-6 sticky top-0 z-50 border-b border-stone-100/50">
-      <div className="flex items-center gap-12">
-        <div className="flex items-center gap-6">
-          <Link className="flex items-center gap-2 text-stone-400 hover:text-stone-600 transition-colors" href="/">
-            <span className="material-symbols-outlined font-light">arrow_back</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <div className="size-9 bg-stone-100 rounded-xl flex items-center justify-center text-stone-600">
-              <span className="material-symbols-outlined text-[20px] font-light">spa</span>
-            </div>
-            <h2 className="text-stone-700 text-lg font-medium tracking-tight">EmpathySpace</h2>
-          </div>
-        </div>
-        <nav className="hidden md:flex items-center gap-8">
-          <Link className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="/">Dashboard</Link>
-          <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Patients</a>
-          <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Schedule</a>
-          <a className="text-stone-400 hover:text-stone-600 text-sm font-medium transition-colors pb-0.5" href="#">Settings</a>
-        </nav>
-      </div>
-      <div className="flex items-center gap-6">
-        <button className="relative p-2 text-stone-400 hover:text-stone-600 transition-colors rounded-full hover:bg-stone-50">
-          <span className="material-symbols-outlined font-light text-[22px]">notifications</span>
-          <span className="absolute top-2.5 right-2.5 size-1.5 bg-stone-400 rounded-full ring-2 ring-white"></span>
-        </button>
-        <div className="bg-stone-200 rounded-full size-9 flex items-center justify-center text-stone-500 text-sm font-medium cursor-pointer">
-          <span className="material-symbols-outlined text-[20px]">person</span>
-        </div>
-      </div>
-    </header>
-  );
-}
 
 function TabButton({ active, disabled, onClick, children }: { active: boolean; disabled: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -1017,9 +996,9 @@ function DocumentationView({
           )}
 
           {content?.metadata && (
-            <div className="flex items-center gap-3 text-[10px] text-stone-300 pt-4 border-t border-stone-100">
-              <span className="material-symbols-outlined text-[14px]">smart_toy</span>
-              Generated by {content.metadata.model_used}
+            <div className="flex items-center gap-2 text-[11px] text-stone-400 pt-4 border-t border-stone-100" title={`Generated by ${content.metadata.model_used}`}>
+              <span className="material-symbols-outlined text-[14px]">auto_awesome</span>
+              AI-generated — review before clinical use.
             </div>
           )}
         </>
@@ -1069,35 +1048,21 @@ function DocumentationView({
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-stone-400 text-[18px]">edit_note</span>
-            <h4 className="text-xs font-bold text-stone-400 uppercase tracking-widest">Therapist Notes</h4>
+            <label htmlFor="therapist-notes" className="text-xs font-bold text-stone-400 uppercase tracking-widest">Therapist Notes</label>
           </div>
-          <button
-            onClick={() => onSaveNotes(notesText)}
-            disabled={notesSaving || notesSaved}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${notesSaved
-                ? "bg-sage-light text-sage-text cursor-default"
-                : notesSaving
-                  ? "bg-stone-50 text-stone-400 cursor-wait"
-                  : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-800"
-              }`}
-          >
-            {notesSaved ? (
-              <>
+          <span aria-live="polite" className="flex items-center gap-1.5 text-xs font-medium min-h-[1.25rem]">
+            {notesSaving ? (
+              <span className="flex items-center gap-1.5 text-stone-400">
+                <span className="size-3 border-2 border-stone-200 border-t-stone-400 rounded-full animate-spin"></span>
+                Saving…
+              </span>
+            ) : notesSaved ? (
+              <span className="flex items-center gap-1.5 text-sage-text">
                 <span className="material-symbols-outlined text-[14px]">check_circle</span>
                 Saved
-              </>
-            ) : notesSaving ? (
-              <>
-                <div className="size-3 border-2 border-stone-200 border-t-stone-400 rounded-full animate-spin"></div>
-                Saving…
-              </>
-            ) : (
-              <>
-                <span className="material-symbols-outlined text-[14px]">save</span>
-                Save
-              </>
-            )}
-          </button>
+              </span>
+            ) : null}
+          </span>
         </div>
         <textarea
           id="therapist-notes"
@@ -1108,7 +1073,7 @@ function DocumentationView({
           rows={6}
           className="w-full text-sm text-stone-700 leading-relaxed font-light bg-stone-50/50 border border-stone-100 rounded-xl px-4 py-3 resize-none focus:outline-none focus:border-stone-300 focus:ring-1 focus:ring-stone-200 focus:bg-white transition-all placeholder:text-stone-300"
         />
-        <p className="text-[10px] text-stone-300 mt-2">Auto-saves when you click away.</p>
+        <p className="text-[11px] text-stone-400 mt-2">Changes save automatically.</p>
       </div>
     </div>
   );

@@ -4,8 +4,11 @@ import { useEffect, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { isAuthenticated } from "../../lib/auth";
 
-// Routes reachable without a session.
-const PUBLIC_PATHS = ["/login", "/register"];
+// Pages reachable without a session: the marketing landing ("/"), the legacy
+// "/welcome" redirect, and the auth screens themselves.
+const PUBLIC_PATHS = ["/", "/welcome", "/login", "/register"];
+// Auth screens an already-signed-in user shouldn't sit on.
+const AUTH_PAGES = ["/login", "/register"];
 
 // Subscribe to cross-tab auth changes (login/logout in another tab).
 function subscribe(callback: () => void) {
@@ -14,16 +17,15 @@ function subscribe(callback: () => void) {
 }
 
 /**
- * Gates the whole app behind authentication.
+ * Gates protected routes behind authentication while leaving the public
+ * marketing and auth pages open.
  *
- * - Unauthenticated user on a protected route -> redirect to /login.
- * - Authenticated user on /login or /register -> redirect to the dashboard.
- * - Renders a minimal placeholder while a redirect is pending so protected
- *   content never flashes.
+ * - Unauthenticated on a protected route (/dashboard, /session, /clients/...) -> /login.
+ * - Already authenticated on /login or /register -> /dashboard.
+ * - Public pages ("/", "/welcome") render for everyone.
  *
- * Auth state is read via useSyncExternalStore (SSR snapshot = "not authed")
- * so the value is computed during render — the effect only performs the
- * navigation side effect.
+ * Auth state is read via useSyncExternalStore (SSR snapshot = "not authed") so
+ * it's computed during render — the effect only performs the navigation.
  */
 export function AuthGuard({ children }: { children: React.ReactNode }) {
     const router = useRouter();
@@ -36,17 +38,16 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     );
 
     const isPublic = PUBLIC_PATHS.includes(pathname);
-    const mustRedirect = (!authed && !isPublic) || (authed && isPublic);
+    const onAuthPage = AUTH_PAGES.includes(pathname);
+
+    const redirectTo =
+        !authed && !isPublic ? "/login" : authed && onAuthPage ? "/dashboard" : null;
 
     useEffect(() => {
-        if (!authed && !isPublic) {
-            router.replace("/login");
-        } else if (authed && isPublic) {
-            router.replace("/");
-        }
-    }, [authed, isPublic, router]);
+        if (redirectTo) router.replace(redirectTo);
+    }, [redirectTo, router]);
 
-    if (mustRedirect) {
+    if (redirectTo) {
         return (
             <div className="min-h-screen flex items-center justify-center text-stone-400 text-sm">
                 Loading…

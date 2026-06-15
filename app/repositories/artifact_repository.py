@@ -92,6 +92,7 @@ class ArtifactRepository:
         client_id: Optional[str] = None,
         user_id: Optional[str] = None,
         status: str = "completed",
+        source_fingerprint: Optional[str] = None,
     ) -> str:
         doc = {
             "artifact_type": artifact_type,
@@ -105,6 +106,11 @@ class ArtifactRepository:
             doc["client_id"] = client_id
         if user_id:
             doc["user_id"] = user_id
+        # Fingerprint of the source data this artifact was derived from. Lets a
+        # consumer detect when the underlying data has changed and the artifact
+        # is stale (used by the pre-session brief to invalidate its cache).
+        if source_fingerprint is not None:
+            doc["source_fingerprint"] = source_fingerprint
 
         result = await self.collection.insert_one(doc)
         return str(result.inserted_id)
