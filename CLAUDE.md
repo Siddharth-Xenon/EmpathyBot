@@ -69,6 +69,20 @@ Rule priority: **GEMINI.md (P0) > Agent .md (P1) > SKILL.md (P2)**
 
 Validation scripts live in `.agent/skills/*/scripts/` and `.agent/scripts/`. Run relevant scripts after changes; summarize output before auto-fixing.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and PRDs live as markdown files under `.scratch/<feature-slug>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), recorded as a `Status:` line in each issue file. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context — one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
 
 # Development Guidelines
 
