@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     # initial set of therapists has been onboarded).
     registration_enabled: bool = True
 
+    # ── Transcription jobs ────────────────────────────────────────
+    transcription_poll_interval_seconds: int = 60
+    transcription_max_poll_attempts: int = 30
+    transcription_submit_max_attempts: int = 3
+    transcription_submit_lease_seconds: int = 900
+    transcription_reaper_grace_seconds: int = 600
+    transcription_reaper_batch_size: int = 20
+
     # ── CORS ──────────────────────────────────────────────────────
     # Comma-separated list of allowed browser origins. Defaults to the
     # local Next.js dev server. In production set this to the deployed
