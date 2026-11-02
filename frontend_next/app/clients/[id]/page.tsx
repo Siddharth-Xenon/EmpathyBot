@@ -11,6 +11,7 @@ import { SessionForm } from "../../components/clients/SessionForm";
 import { ClientForm } from "../../components/clients/ClientForm";
 import { ClientMemoryTab } from "../../components/clients/ClientMemoryTab";
 import { ClientChatTab } from "../../components/clients/ClientChatTab";
+import { ClientConceptualizationTab } from "../../components/clients/ClientConceptualizationTab";
 import { Modal } from "../../components/common/Modal";
 import PreSessionBriefCard, { PreSessionBriefSkeleton } from "../../components/session/PreSessionBriefCard";
 
@@ -39,7 +40,7 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
     const [briefRefreshing, setBriefRefreshing] = useState(false);
     const [showArchived, setShowArchived] = useState(false);
     const [archiveBusyId, setArchiveBusyId] = useState<string | null>(null);
-    const [activeTab, setActiveTab] = useState<"sessions" | "memory" | "chat">("sessions");
+    const [activeTab, setActiveTab] = useState<"sessions" | "memory" | "chat" | "conceptualization">("sessions");
 
     useEffect(() => {
         async function loadClientData() {
@@ -368,6 +369,12 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                                     onClick={() => setActiveTab("memory")}
                                 />
                                 <TabButton
+                                    label="Conceptualization"
+                                    icon="schema"
+                                    active={activeTab === "conceptualization"}
+                                    onClick={() => setActiveTab("conceptualization")}
+                                />
+                                <TabButton
                                     label="Ask AI"
                                     icon="forum"
                                     active={activeTab === "chat"}
@@ -395,7 +402,9 @@ export default function ClientProfilePage({ params }: { params: Promise<{ id: st
                             )}
                         </div>
 
-                        {activeTab === "chat" ? (
+                        {activeTab === "conceptualization" ? (
+                            <ClientConceptualizationTab clientId={clientId} clientName={client.name} />
+                        ) : activeTab === "chat" ? (
                             <ClientChatTab clientId={clientId} clientName={client.name} />
                         ) : activeTab === "memory" ? (
                             <ClientMemoryTab clientId={clientId} />

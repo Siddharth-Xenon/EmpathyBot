@@ -1,4 +1,4 @@
-import { fetchClient, API_BASE_URL } from './client';
+import { fetchClient, fetchClientOrNull, API_BASE_URL } from './client';
 import { getToken } from '../auth';
 import {
     Client,
@@ -9,7 +9,13 @@ import {
     ClientMemory,
     ClientMemorySearchResult,
     Session,
-    PreSessionBriefResponse
+    PreSessionBriefResponse,
+    CaseConceptualization,
+    CaseConceptualizationResponse,
+    GenerateConceptualizationResponse,
+    ApplyRevisionsResponse,
+    ConceptualizationVersionsResponse,
+    ProposedRevision
 } from '../types/api';
 
 export const clientsService = {
@@ -68,6 +74,42 @@ export const clientsService = {
         if (res.status === 204) return null;
         if (!res.ok) return null;
         return res.json();
+    },
+
+    async getConceptualization(clientId: string): Promise<CaseConceptualizationResponse | null> {
+        return fetchClientOrNull<CaseConceptualizationResponse>(`/clients/${clientId}/conceptualization`);
+    },
+
+    async generateConceptualization(clientId: string, force: boolean = false): Promise<GenerateConceptualizationResponse | null> {
+        // POST may return a fresh `conceptualization` (no current version / force)
+        // OR a set of `revisions` when refreshing an existing one (slice 07).
+        const query = force ? '?force=true' : '';
+        return fetchClientOrNull<GenerateConceptualizationResponse>(`/clients/${clientId}/conceptualization${query}`, {
+            method: 'POST',
+        });
+    },
+
+    async applyRevisions(clientId: string, revisions: ProposedRevision[]): Promise<ApplyRevisionsResponse> {
+        // Accepted/rejected revisions: accepted ones merge into a NEW version (slice 08).
+        return fetchClient<ApplyRevisionsResponse>(`/clients/${clientId}/conceptualization/revisions`, {
+            method: 'POST',
+            body: JSON.stringify({ revisions }),
+        });
+    },
+
+    async patchConceptualization(clientId: string, conceptualization: CaseConceptualization): Promise<CaseConceptualizationResponse> {
+        // Therapist edits to the current version; flips status to therapist_reviewed (slice 05).
+        return fetchClient<CaseConceptualizationResponse>(`/clients/${clientId}/conceptualization`, {
+            method: 'PATCH',
+            body: JSON.stringify({ conceptualization }),
+        });
+    },
+
+    async getConceptualizationVersions(clientId: string): Promise<ConceptualizationVersionsResponse> {
+        // Version history, newest-first (slice 08).
+        return fetchClient<ConceptualizationVersionsResponse>(`/clients/${clientId}/conceptualization/versions`, {
+            method: 'GET',
+        });
     },
 
     async chatAboutClient(clientId: string, messages: ClientChatMessage[]): Promise<ClientChatResponse> {

@@ -208,6 +208,144 @@ export interface PreSessionBriefResponse {
     brief: PreSessionBrief;
 }
 
+// ── Case Conceptualization ──────────────────────────────────────────
+// Mirrors app/models/case_conceptualization.py (the locked schema). Slice 01
+// renders these as structured text; later slices use evidence/links/ids.
+
+export type ConceptConfidence = "tentative" | "supported" | "well_established";
+export type ConceptSourceType = "transcript" | "note" | "memory";
+export type ConceptStatus = "ai_draft" | "therapist_reviewed";
+export type RiskIndicatorType = "SI" | "SH" | "abuse" | "substance";
+export type RiskSource = "profile" | "session_risk_flag";
+export type ChangeType = "add" | "strengthen" | "contradict" | "modify";
+export type RevisionStatus = "pending" | "accepted" | "rejected";
+
+export interface Evidence {
+    quote?: string | null;
+    source_type: ConceptSourceType;
+    session_id?: string | null;
+    segment_id?: string | null;
+}
+
+export interface Hypothesis {
+    id?: string | null;
+    text: string;
+    confidence: ConceptConfidence;
+    evidence: Evidence[];
+    edited_by_therapist: boolean;
+}
+
+export interface BeliefNode extends Hypothesis {
+    links: string[];
+}
+
+export interface MaintenanceCycle extends Hypothesis {
+    name: string;
+    steps: string[];
+}
+
+export interface SituationLink extends Hypothesis {
+    situation: string;
+    automatic_thought: string;
+    meaning: string;
+    emotion: string;
+    behaviour: string;
+}
+
+export interface RiskIndicator {
+    type: RiskIndicatorType;
+    source: RiskSource;
+    session_id?: string | null;
+    detail?: string | null;
+}
+
+export interface RiskFormulation {
+    indicators: RiskIndicator[];
+    understanding: string;
+    linked_factor_ids: string[];
+}
+
+export interface FivePs {
+    predisposing: Hypothesis[];
+    precipitating: Hypothesis[];
+    perpetuating: MaintenanceCycle[];
+    protective: Hypothesis[];
+}
+
+export interface CognitiveModel {
+    core_beliefs: BeliefNode[];
+    intermediate_beliefs: BeliefNode[];
+    coping_strategies: Hypothesis[];
+    situations: SituationLink[];
+}
+
+export interface CaseConceptualization {
+    version: number;
+    status: ConceptStatus;
+    generated_at: string;
+    model_used?: string | null;
+    source_fingerprint?: string | null;
+    disclaimer: string;
+    presenting_problems: Hypothesis[];
+    five_ps: FivePs;
+    cognitive_model: CognitiveModel;
+    risk: RiskFormulation;
+}
+
+/** A single AI-proposed change to an existing formulation (slices 07–08). */
+export interface ProposedRevision {
+    target_id: string;                 // element id, or the literal "new"
+    target_section?: string | null;    // which list a "new" element joins
+    change_type: ChangeType;
+    text: string;
+    rationale: string;
+    evidence: Evidence[];
+    status: RevisionStatus;
+}
+
+/**
+ * GET /clients/{id}/conceptualization → current version.
+ * `stale` (slice 06) flags that new sessions exist since this was generated;
+ * `version` mirrors content.version.
+ */
+export interface CaseConceptualizationResponse {
+    status: string;
+    conceptualization: CaseConceptualization;
+    stale?: boolean;
+    version?: number;
+}
+
+/**
+ * POST /clients/{id}/conceptualization may return EITHER a freshly generated
+ * formulation (no current version / force=true) OR a set of proposed revisions
+ * (a current version exists and we're refreshing — slice 07). The frontend
+ * must handle both shapes per the locked contract.
+ */
+export interface GenerateConceptualizationResponse {
+    status: string;
+    conceptualization?: CaseConceptualization;
+    stale?: boolean;
+    version?: number;
+    revisions?: ProposedRevision[];
+    based_on_version?: number;
+}
+
+/**
+ * POST /clients/{id}/conceptualization/revisions → accepted revisions merged
+ * into a NEW version (slice 08); the prior version is retained.
+ */
+export interface ApplyRevisionsResponse {
+    status: string;
+    conceptualization: CaseConceptualization;
+    version?: number;
+}
+
+/** GET /clients/{id}/conceptualization/versions → history, newest-first (slice 08). */
+export interface ConceptualizationVersionsResponse {
+    status: string;
+    versions: CaseConceptualization[];
+}
+
 export interface ClientChatMessage {
     role: 'user' | 'assistant';
     content: string;

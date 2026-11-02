@@ -59,6 +59,9 @@ function formatRelative(d?: string) {
 function SessionDetailInner() {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("id");
+  // Cross-page deep link from the Case Conceptualization tab: ?segment=<id>
+  // [&tab=transcript] asks us to open the transcript at a specific segment.
+  const deepLinkSegmentId = searchParams.get("segment");
 
   const [session, setSession] = useState<Session | null>(null);
   const [transcription, setTranscription] = useState<Transcription | null>(null);
@@ -260,6 +263,19 @@ function SessionDetailInner() {
       .then((c: Client) => setClientRiskFlags(c.risk_flags || []))
       .catch(() => {});
   }, [session?.client_id]);
+
+  // Consume a cross-page deep link (?segment=<id>): once the transcript is
+  // loaded, switch to the transcript tab and seek to that segment so the
+  // therapist lands on the verbatim source they clicked from a formulation.
+  useEffect(() => {
+    if (!deepLinkSegmentId || !transcription?.transcript) return;
+    const segment = transcription.transcript.find((s) => s.id === deepLinkSegmentId);
+    if (!segment) return;
+    setActiveTab("transcript");
+    if (segment.start_time !== undefined) {
+      setTimeout(() => seekTo(segment.start_time!), 80);
+    }
+  }, [deepLinkSegmentId, transcription, seekTo]);
 
 
   const hasTranscript = transcription && transcription.transcript && transcription.transcript.length > 0;
@@ -640,7 +656,7 @@ function SessionDetailInner() {
             <div className="flex-1 overflow-y-auto print:overflow-visible">
               {activeTab === "transcript" && (
                 hasTranscript ? (
-                  <TranscriptView segments={transcription!.transcript} currentTime={currentTime} isPlaying={isPlaying} speakerFlipped={speakerFlipped} onToggleSpeaker={() => setSpeakerFlipped(f => !f)} onSeekAndPlay={(t) => { seekTo(t); const el = audioRef.current; if (el && el.paused) { el.play(); setIsPlaying(true); } }} onEditSegment={handleSegmentEdit} />
+                  <TranscriptView segments={transcription!.transcript} currentTime={currentTime} isPlaying={isPlaying} speakerFlipped={speakerFlipped} onToggleSpeaker={() => setSpeakerFlipped(f => !f)} onSeekAndPlay={(t) => { seekTo(t); const el = audioRef.current; if (el && el.paused) { el.play(); setIsPlaying(true); } }} onEditSegment={handleSegmentEdit} highlightSegmentId={deepLinkSegmentId} />
                 ) : (
                   <SessionIngestion sessionId={sessionId!} onUploadComplete={() => window.location.reload()} />
                 )
@@ -711,7 +727,7 @@ function TemplatePicker({ templates, value, onChange, disabled }: { templates: N
   );
 }
 
-function TranscriptView({ segments, currentTime, isPlaying, speakerFlipped, onToggleSpeaker, onSeekAndPlay, onEditSegment }: { segments: TranscriptSegment[]; currentTime: number; isPlaying: boolean; speakerFlipped?: boolean; onToggleSpeaker?: () => void; onSeekAndPlay: (t: number) => void; onEditSegment?: (segmentId: string, newText: string) => void }) {
+function TranscriptView({ segments, currentTime, isPlaying, speakerFlipped, onToggleSpeaker, onSeekAndPlay, onEditSegment, highlightSegmentId }: { segments: TranscriptSegment[]; currentTime: number; isPlaying: boolean; speakerFlipped?: boolean; onToggleSpeaker?: () => void; onSeekAndPlay: (t: number) => void; onEditSegment?: (segmentId: string, newText: string) => void; highlightSegmentId?: string | null }) {
   const getSpeakerLabel = (speaker: string) => {
     if (speakerFlipped) return speaker === "Speaker 0" ? "Client" : "Therapist";
     return speaker === "Speaker 0" ? "Therapist" : "Client";
@@ -729,6 +745,7 @@ function TranscriptView({ segments, currentTime, isPlaying, speakerFlipped, onTo
   });
 
   const activeRef = useRef<HTMLDivElement | null>(null);
+  const highlightRef = useRef<HTMLDivElement | null>(null);
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
   const [draftText, setDraftText] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -738,6 +755,14 @@ function TranscriptView({ segments, currentTime, isPlaying, speakerFlipped, onTo
       activeRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }, [activeIndex, isPlaying]);
+
+  // Cross-page deep link (from the Case Conceptualization tab): scroll the
+  // referenced segment into view and briefly highlight it.
+  useEffect(() => {
+    if (highlightSegmentId && highlightRef.current) {
+      highlightRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [highlightSegmentId]);
 
   function startSegmentEdit(seg: TranscriptSegment) {
     if (!onEditSegment || !seg.id) return;
@@ -780,17 +805,19 @@ function TranscriptView({ segments, currentTime, isPlaying, speakerFlipped, onTo
         const color = speakerColors[seg.speaker] ?? { bg: "bg-stone-50/50", activeBg: "bg-stone-100", text: "text-stone-600", border: "border-stone-200/50", activeBorder: "border-stone-300", accent: "border-l-stone-500" };
         const isActive = i === activeIndex;
         const isEditing = editingSegmentId === seg.id;
+        const isHighlighted = !!highlightSegmentId && seg.id === highlightSegmentId;
         return (
           <div
             key={i}
-            ref={isActive ? activeRef : undefined}
+            data-segment-id={seg.id}
+            ref={isHighlighted ? highlightRef : isActive ? activeRef : undefined}
             onClick={() => !isEditing && seg.start_time !== undefined && onSeekAndPlay(seg.start_time)}
             className={`rounded-xl p-4 border transition-all duration-300 ${isEditing
               ? `${color.bg} ${color.border} border-l cursor-default`
               : isActive
                 ? `${color.activeBg} ${color.activeBorder} ${color.accent} border-l-[4px] shadow-sm scale-[1.01] ring-1 ring-black/5 cursor-pointer`
                 : `${color.bg} ${color.border} hover:bg-stone-50 hover:border-stone-200 border-l px-4 cursor-pointer`
-              }`}
+              } ${isHighlighted ? "ring-2 ring-sage-text/60 ring-offset-1" : ""}`}
           >
             <div className="flex items-center gap-2 mb-1.5">
               <span className={`text-[11px] font-semibold uppercase tracking-wide ${color.text}`}>

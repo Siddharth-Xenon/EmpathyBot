@@ -14,7 +14,7 @@ class APIError extends Error {
     }
 }
 
-export async function fetchClient<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function fetchResponse(endpoint: string, options: RequestInit = {}): Promise<Response> {
     const url = `${API_BASE_URL}${endpoint}`;
 
     const defaultHeaders: HeadersInit = {
@@ -72,5 +72,14 @@ export async function fetchClient<T>(endpoint: string, options: RequestInit = {}
         );
     }
 
-    return response.json() as Promise<T>;
+    return response;
+}
+
+export async function fetchClient<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    return (await fetchResponse(endpoint, options)).json() as Promise<T>;
+}
+
+export async function fetchClientOrNull<T>(endpoint: string, options: RequestInit = {}): Promise<T | null> {
+    const response = await fetchResponse(endpoint, options);
+    return response.status === 204 ? null : response.json() as Promise<T>;
 }
