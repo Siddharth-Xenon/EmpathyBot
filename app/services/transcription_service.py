@@ -28,6 +28,16 @@ class TranscriptionService:
                 if hasattr(settings, "google_application_credentials")
                 else None
             )
+        elif provider_name.lower() == "fake":
+            from app.services.transcription.fake_provider import FakeBatchProvider
+
+            return FakeBatchProvider()
+        elif provider_name.lower() == "fake_fail":
+            from app.services.transcription.fake_provider import (
+                FailingFakeBatchProvider,
+            )
+
+            return FailingFakeBatchProvider()
         else:
             raise ValueError(f"Unknown transcription provider: {provider_name}")
 
