@@ -83,7 +83,13 @@ export interface ListSessionsResponse {
     sessions: Session[];
 }
 
-export type TranscriptionStatus = 'pending' | 'completed' | 'failed';
+export type TranscriptionStatus =
+    | 'pending'
+    | 'queued'
+    | 'submitting'
+    | 'provider_processing'
+    | 'completed'
+    | 'failed';
 
 export interface Transcription {
     _id?: string;
@@ -91,8 +97,17 @@ export interface Transcription {
     provider: string;
     transcript: TranscriptSegment[];
     raw_audio_path?: string;
-    status?: string;
+    status?: TranscriptionStatus;
     error?: string | null;
+    attempts?: number;
+    poll_attempts?: number;
+    provider_job_id?: string | null;
+    provider_state?: string | null;
+    next_poll_at?: string;
+    last_error?: string | null;
+    queued_at?: string;
+    started_at?: string;
+    finished_at?: string;
     created_at?: string;
 }
 

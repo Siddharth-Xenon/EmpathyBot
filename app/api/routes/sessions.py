@@ -250,6 +250,32 @@ async def get_transcription_status(
 
 
 @router.post(
+    "/{session_id}/transcriptions/{transcription_id}/retry",
+    status_code=202,
+    summary="Retry a failed transcription",
+    description=(
+        "Resets a failed transcription to queued and enqueues it again. "
+        "Only failed jobs can be retried."
+    ),
+    responses={
+        400: {"description": "Transcription is not in a failed state."},
+        404: {"description": "Session or transcription not found."},
+    },
+)
+async def retry_transcription(
+    session_id: str,
+    transcription_id: str,
+    service: SessionService = Depends(get_session_service),
+):
+    try:
+        return await service.retry_transcription(session_id, transcription_id)
+    except ValueError as e:
+        detail = str(e)
+        status_code = 404 if "not found" in detail else 400
+        raise HTTPException(status_code=status_code, detail=detail)
+
+
+@router.post(
     "/{session_id}/run-feature",
     summary="Run an AI feature on the session transcript",
     description=(

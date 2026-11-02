@@ -158,6 +158,34 @@ class SessionService:
             "transcription_status": "queued",
         }
 
+    async def retry_transcription(
+        self, session_id: str, transcription_id: str
+    ) -> Dict[str, Any]:
+        session = await self.session_repo.get_by_id(session_id, self.user_id)
+        if not session:
+            raise ValueError(f"Session {session_id} not found")
+
+        transcription = await self.transcription_repo.get_by_id(transcription_id)
+        if not transcription or transcription.get("session_id") != session_id:
+            raise ValueError(
+                f"Transcription {transcription_id} not found for session {session_id}"
+            )
+
+        if transcription.get("status") != "failed":
+            raise ValueError("Only failed transcriptions can be retried")
+
+        reset = await self.transcription_repo.reset_for_retry(transcription_id)
+        if not reset:
+            raise ValueError("Transcription could not be reset for retry")
+
+        await self.queue.enqueue(transcription_id)
+        return {
+            "status": "accepted",
+            "session_id": session_id,
+            "transcription_id": transcription_id,
+            "transcription_status": "queued",
+        }
+
     async def get_transcription_status(
         self, session_id: str, transcription_id: str
     ) -> Dict[str, Any] | None:

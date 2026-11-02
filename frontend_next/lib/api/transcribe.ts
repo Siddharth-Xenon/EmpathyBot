@@ -55,6 +55,19 @@ export const transcribeService = {
     },
 
     /**
+     * Retry a failed transcription without re-uploading the audio.
+     */
+    async retryTranscription(
+        sessionId: string,
+        transcriptionId: string
+    ): Promise<{ status: string }> {
+        return fetchClient<{ status: string }>(
+            `/sessions/${sessionId}/transcriptions/${transcriptionId}/retry`,
+            { method: 'POST' }
+        );
+    },
+
+    /**
      * Fetch the current state of a background transcription job.
      */
     async getTranscriptionStatus(sessionId: string, transcriptionId: string): Promise<Transcription> {
