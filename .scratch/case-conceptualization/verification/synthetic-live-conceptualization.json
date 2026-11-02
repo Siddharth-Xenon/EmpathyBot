@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "status": "ai_draft",
+  "generated_at": "2024-07-30T12:00:00Z",
+  "model_used": "gemini-2.5-flash",
+  "source_fingerprint": "81afd648140cdf3736960069ba99014294b801a1adfc15483404f8e57a3e504c",
+  "disclaimer": "AI-drafted hypothesis — requires clinical review. This is not a clinical assessment or diagnosis; verify every inference against your own clinical judgement.",
+  "diagnosis": [],
+  "modality": "CBT",
+  "presenting_problems": [
+    {
+      "id": "cc-1",
+      "text": "Worry before work presentations.",
+      "confidence": "supported",
+      "evidence": [
+        {
+          "quote": "I worry before work presentations.",
+          "source_type": "transcript",
+          "session_id": "000000000000000000000456",
+          "segment_id": "segment-2"
+        }
+      ],
+      "edited_by_therapist": false
+    }
+  ],
+  "five_ps": {
+    "predisposing": [],
+    "precipitating": [
+      {
+        "id": "cc-2",
+        "text": "A difficult meeting last month triggered the onset of presentation anxiety.",
+        "confidence": "supported",
+        "evidence": [
+          {
+            "quote": "It started after a difficult meeting last month.",
+            "source_type": "transcript",
+            "session_id": "000000000000000000000456",
+            "segment_id": "segment-2"
+          }
+        ],
+        "edited_by_therapist": false
+      }
+    ],
+    "perpetuating": [
+      {
+        "id": "cc-3",
+        "text": "The client engages in avoidance behaviors (asking a colleague to present) which provide brief relief but ultimately reinforce the anxiety and worry about future presentations.",
+        "confidence": "supported",
+        "evidence": [],
+        "edited_by_therapist": false,
+        "name": "Avoidance Cycle",
+        "steps": [
+          "Anticipation of work presentation",
+          "Automatic thought: 'If I make one mistake, everyone will think I am incompetent.'",
+          "Emotion: Worry, anxiety (heart racing, shoulders tense)",
+          "Safety/Avoidance behaviour: Rehearsing for hours or asking a colleague to present",
+          "Short-term relief from anxiety",
+          "Reinforced belief: 'Avoiding presentations prevents incompetence from being exposed' and increased worry about the next presentation."
+        ]
+      }
+    ],
+    "protective": [
+      {
+        "id": "cc-4",
+        "text": "Has a supportive friend who assists with practice.",
+        "confidence": "supported",
+        "evidence": [
+          {
+            "quote": "A supportive friend helps me practise",
+            "source_type": "transcript",
+            "session_id": "000000000000000000000456",
+            "segment_id": "segment-7"
+          }
+        ],
+        "edited_by_therapist": false
+      },
+      {
+        "id": "cc-5",
+        "text": "Expressed motivation to engage in graded exposure by speaking up in small meetings.",
+        "confidence": "supported",
+        "evidence": [
+          {
+            "quote": "I want to start speaking up in small meetings.",
+            "source_type": "transcript",
+            "session_id": "000000000000000000000456",
+            "segment_id": "segment-7"
+          }
+        ],
+        "edited_by_therapist": false
+      }
+    ]
+  },
+  "cognitive_model": {
+    "core_beliefs": [
+      {
+        "id": "cc-6",
+        "text": "I am incompetent.",
+        "confidence": "tentative",
+        "evidence": [
+          {
+            "quote": "if I make one mistake, everyone will think I am incompetent.",
+            "source_type": "transcript",
+            "session_id": "000000000000000000000456",
+            "segment_id": "segment-3"
+          }
+        ],
+        "edited_by_therapist": false,
+        "links": []
+      }
+    ],
+    "intermediate_beliefs": [
+      {
+        "id": "cc-7",
+        "text": "If I make one mistake, everyone will think I am incompetent.",
+        "confidence": "supported",
+        "evidence": [
+          {
+            "quote": "I think that if I make one mistake, everyone will think I am incompetent.",
+            "source_type": "transcript",
+            "session_id": "000000000000000000000456",
+            "segment_id": "segment-3"
+          }
+        ],
+        "edited_by_therapist": false,
+        "links": []
+      }
+    ],
+    "coping_strategies": [
+      {
+        "id": "cc-8",
+        "text": "Rehearsing for hours before presentations.",
+        "confidence": "supported",
+        "evidence": [
+          {
+            "quote": "I rehearse for hours",
+            "source_type": "transcript",
+            "session_id": "000000000000000000000456",
+            "segment_id": "segment-4"
+          }
+        ],
+        "edited_by_therapist": false
+      },
+      {
+        "id": "cc-9",
+        "text": "Asking a colleague to present instead.",
+        "confidence": "supported",
+        "evidence": [
+          {
+            "quote": "or ask a colleague to present.",
+            "source_type": "transcript",
+            "session_id": "000000000000000000000456",
+            "segment_id": "segment-4"
+          }
+        ],
+        "edited_by_therapist": false
+      }
+    ],
+    "situations": [
+      {
+        "id": "cc-10",
+        "text": "Anticipating a work presentation.",
+        "confidence": "supported",
+        "evidence": [],
+        "edited_by_therapist": false,
+        "situation": "Before a work presentation",
+        "automatic_thought": "If I make one mistake, everyone will think I am incompetent.",
+        "meaning": "Confirms the belief that 'I am incompetent' and that mistakes lead to negative judgment.",
+        "emotion": "Worry, anxiety (heart racing, shoulders tense)",
+        "behaviour": "Rehearsing for hours or asking a colleague to present."
+      }
+    ]
+  },
+  "risk": {
+    "indicators": [],
+    "understanding": "Risk indicators were not identified in the available material. This is not a risk assessment; use your own clinical judgement.",
+    "linked_factor_ids": []
+  }
+}

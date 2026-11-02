@@ -1,0 +1,8 @@
+{
+  "synthetic_material_only": true,
+  "clinical_review": "pending",
+  "model": "gemini-2.5-flash",
+  "hypotheses": 10,
+  "evidence_items": 8,
+  "transcript_evidence_missing_session": 0
+}
