@@ -12,7 +12,7 @@
  */
 
 import { motion, useReducedMotion, type Variants } from "motion/react";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
 const EASE = [0.2, 0.7, 0.2, 1] as const;
 
@@ -65,10 +65,13 @@ export function Icon({
 }
 
 /** True only once mounted on the client and the user hasn't asked to reduce motion. */
+const subscribeToMount = () => () => {};
+const clientMounted = () => true;
+const serverMounted = () => false;
+
 function useAnimateReady() {
   const reduce = useReducedMotion();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(subscribeToMount, clientMounted, serverMounted);
   return mounted && !reduce;
 }
 
