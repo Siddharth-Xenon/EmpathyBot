@@ -24,30 +24,30 @@ function subscribe(callback: () => void) {
  * - Already authenticated on /login or /register -> /dashboard.
  * - Public pages ("/", "/welcome") render for everyone.
  *
- * Auth state is read via useSyncExternalStore (SSR snapshot = "not authed") so
+ * Auth state is read via useSyncExternalStore (SSR snapshot = "unknown") so
  * it's computed during render — the effect only performs the navigation.
  */
 export function AuthGuard({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
 
-    const authed = useSyncExternalStore(
+    const authed = useSyncExternalStore<boolean | null>(
         subscribe,
         () => isAuthenticated(), // client snapshot
-        () => false              // server snapshot — always unauthenticated
+        () => null               // Authentication is unknown until browser storage is read.
     );
 
     const isPublic = PUBLIC_PATHS.includes(pathname);
     const onAuthPage = AUTH_PAGES.includes(pathname);
 
     const redirectTo =
-        !authed && !isPublic ? "/login" : authed && onAuthPage ? "/dashboard" : null;
+        authed === null ? null : !authed && !isPublic ? "/login" : authed && onAuthPage ? "/dashboard" : null;
 
     useEffect(() => {
         if (redirectTo) router.replace(redirectTo);
     }, [redirectTo, router]);
 
-    if (redirectTo) {
+    if ((!isPublic && authed === null) || redirectTo) {
         return (
             <div className="min-h-screen flex items-center justify-center text-stone-400 text-sm">
                 Loading…
