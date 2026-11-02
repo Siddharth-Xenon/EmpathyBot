@@ -181,3 +181,14 @@ class ArtifactRepository:
         """Delete a single artifact by its ID."""
         result = await self.collection.delete_one({"_id": ObjectId(artifact_id)})
         return result.deleted_count > 0
+
+    async def update_content(self, artifact_id: str, content: Dict[str, Any]) -> bool:
+        """Overwrite an artifact's ``content`` in place.
+
+        Used by the Case Conceptualization PATCH flow (slice 05) to save
+        therapist edits to the current version without creating a new version.
+        """
+        result = await self.collection.update_one(
+            {"_id": ObjectId(artifact_id)}, {"$set": {"content": content}}
+        )
+        return result.modified_count > 0

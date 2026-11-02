@@ -44,6 +44,7 @@ class _FakeArtifactRepo:
         content: dict,
         session_id: str | None = None,
         client_id: str | None = None,
+        user_id: str | None = None,
         status: str = "completed",
         source_fingerprint: str | None = None,
     ) -> str:
@@ -54,6 +55,7 @@ class _FakeArtifactRepo:
             "artifact_type": artifact_type,
             "content": content,
             "client_id": client_id,
+            "user_id": user_id,
             "status": status,
             "source_fingerprint": source_fingerprint,
         }
@@ -78,12 +80,24 @@ class _FakeSessionRepo:
         return list(self.sessions)
 
 
+class _FakeClientRepo:
+    """Stand-in for ClientRepository — get_or_generate does an ownership check."""
+
+    def __init__(self, client: dict | None = None):
+        # Default: client exists and is owned by the test user.
+        self._client = client if client is not None else {"_id": "c1", "name": "Owned"}
+
+    async def get_by_id(self, client_id: str, user_id: str):
+        return self._client
+
+
 def _make_service(sessions: list[dict]) -> PreSessionBriefService:
     """Build a service with fake repos and a stubbed (LLM-free) generator."""
     service = object.__new__(PreSessionBriefService)  # bypass __init__ (no db/LLM)
+    service.user_id = "u1"  # __init__ normally sets this; _compute_session_fingerprint reads it
     service.session_repo = _FakeSessionRepo(sessions)
     service.artifact_repo = _FakeArtifactRepo()
-    service.client_repo = None  # unused: _generate is stubbed
+    service.client_repo = _FakeClientRepo()  # ownership check in get_or_generate
     service.llm = None
     # Each generated brief is distinct so we can prove which one is served.
     service._generate = AsyncMock(

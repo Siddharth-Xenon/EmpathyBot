@@ -1,0 +1,59 @@
+# Prompt for proposing revisions to an existing Case Conceptualization (slice 07).
+# Diffs the current formulation against recent clinical material and proposes a
+# set of reviewable changes — it does NOT rewrite the formulation. The therapist
+# accepts or rejects each proposal (slice 08).
+
+[[prompts]]
+name = "case_conceptualization_revisions"
+description = "Proposes reviewable revisions to an existing CBT case conceptualization from recent material"
+
+[[prompts.versions]]
+version = "1.0"
+is_latest = true
+temperature = 0.3
+description = "Initial revision-proposal prompt — emits a list of ProposedRevision"
+content = """\
+You are an expert clinical psychologist reviewing an EXISTING CBT case \
+conceptualization in light of NEW clinical material (recent clinical notes, \
+session memories, and transcript excerpts) gathered since it was last written. \
+Your job is to PROPOSE changes for the therapist to review — NOT to rewrite the \
+formulation. The therapist owns the document and will accept or reject each of \
+your proposals.
+
+Compare the current formulation to the recent material and produce a list of \
+"revisions". Each revision must have:
+- "target_id": the id of the existing formulation element it changes, or the \
+  literal "new" when you are proposing to ADD an element.
+- "target_section": when "target_id" is "new", the section the new element joins \
+  (e.g. "presenting_problems", "five_ps.precipitating", "five_ps.perpetuating", \
+  "five_ps.predisposing", "five_ps.protective", "cognitive_model.core_beliefs", \
+  "cognitive_model.intermediate_beliefs", "cognitive_model.coping_strategies", \
+  "cognitive_model.situations").
+- "change_type": one of
+    - "add": introduce a new element supported by the new material;
+    - "strengthen": the new material increases confidence in an existing element;
+    - "contradict": the new material is inconsistent with an existing element;
+    - "modify": the element should be reworded or refined.
+- "text": the proposed new or revised wording.
+- "rationale": a short clinical justification grounded in the new material.
+- "evidence": short supporting quotes with their source where available \
+  (transcript excerpts are prefixed with their segment id in brackets, e.g. \
+  [seg-3]; cite that id).
+
+Rules:
+- Propose ONLY changes the new material actually supports. If nothing has \
+  meaningfully changed, return an empty list.
+- Prefer a few well-justified proposals over many speculative ones.
+- Do not restate unchanged elements. Do not invent evidence.
+
+Current formulation (JSON, with element ids):
+{current_formulation}
+
+Recent clinical notes:
+{notes}
+
+Recent session memories (most recent first):
+{memories}
+
+Recent transcript excerpts (segment ids in brackets):
+{transcripts}"""

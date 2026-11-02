@@ -5,6 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.config import settings
 from app.database import get_database
+from app.models.case_conceptualization import (
+    ApplyRevisionsRequest,
+    ConceptualizationEditRequest,
+)
 from app.models.client import ClientCreate, ClientResponse, ClientUpdate
 from app.models.client_chat import ClientChatRequest, ClientChatResponse
 from app.models.memory import (
@@ -203,6 +207,215 @@ async def get_pre_session_brief(
         return Response(status_code=204)
 
     return {"status": "success", "brief": brief.model_dump()}
+
+
+@router.get(
+    "/{client_id}/conceptualization",
+    summary="Get the current case conceptualization for a client",
+    description=(
+        "Returns the current (newest) case conceptualization for this client. "
+        "Returns 204 No Content when the client has no transcribed sessions yet "
+        "or no formulation has been generated."
+    ),
+    response_description="The structured case conceptualization JSON.",
+    responses={
+        204: {"description": "No formulation yet (no transcribed sessions / not generated)."},
+    },
+)
+async def get_conceptualization(
+    client_id: str,
+    user_id: str = Depends(get_current_user_id),
+):
+    from fastapi.responses import Response
+    from app.services.case_conceptualization_service import (
+        CaseConceptualizationService,
+    )
+
+    db = await get_database()
+    service = CaseConceptualizationService(db, user_id)
+    if not await service.client_is_owned(client_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client with ID {client_id} not found",
+        )
+    # Auto-generate a first version on initial view, then report staleness.
+    concept = await service.get_or_generate(client_id, regenerate=False)
+
+    if concept is None:
+        return Response(status_code=204)
+
+    _, stale, version = await service.get_current_with_staleness(client_id)
+    return {
+        "status": "success",
+        "conceptualization": concept.model_dump(),
+        "stale": stale,
+        "version": version if version is not None else concept.version,
+    }
+
+
+@router.post(
+    "/{client_id}/conceptualization",
+    summary="Generate (or regenerate) a client's case conceptualization",
+    description=(
+        "Generates a first case conceptualization if none exists, persisting it "
+        "as a client-scoped artifact. Pass ?force=true to generate a new version "
+        "even if one already exists (history is kept). Returns 204 when the client "
+        "has no transcribed sessions to formulate from."
+    ),
+    response_description="The newly generated case conceptualization JSON.",
+    responses={
+        204: {"description": "No transcribed sessions — nothing to formulate."},
+    },
+)
+async def generate_conceptualization(
+    client_id: str,
+    force: bool = Query(default=False, description="Force a new version even if one exists"),
+    user_id: str = Depends(get_current_user_id),
+):
+    from fastapi.responses import Response
+    from app.services.case_conceptualization_service import (
+        CaseConceptualizationService,
+    )
+
+    db = await get_database()
+    service = CaseConceptualizationService(db, user_id)
+    if not await service.client_is_owned(client_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client with ID {client_id} not found",
+        )
+
+    # When a current version already exists and the caller did NOT force a
+    # regeneration, refreshing PROPOSES reviewable revisions rather than
+    # overwriting the stored formulation (slice 07). Applying them is a separate
+    # endpoint (slice 08).
+    if not force:
+        proposal = await service.propose_revisions(client_id)
+        if proposal is not None:
+            revisions, based_on_version = proposal
+            return {
+                "status": "success",
+                "revisions": [r.model_dump() for r in revisions],
+                "based_on_version": based_on_version,
+            }
+
+    # No current version yet, or force=true -> generate a fresh version.
+    concept = await service.get_or_generate(client_id, regenerate=force)
+
+    if concept is None:
+        return Response(status_code=204)
+
+    return {
+        "status": "success",
+        "conceptualization": concept.model_dump(),
+        "stale": False,
+        "version": concept.version,
+    }
+
+
+@router.patch(
+    "/{client_id}/conceptualization",
+    summary="Save therapist edits to the current case conceptualization",
+    description=(
+        "Persists the therapist's edits to the current (newest) formulation in "
+        "place — no new version is created. Changed elements are flagged "
+        "edited_by_therapist and the formulation status flips to "
+        "therapist_reviewed. Returns 404 if the client is unowned or has no "
+        "current formulation to edit."
+    ),
+    response_description="The updated case conceptualization JSON.",
+)
+async def edit_conceptualization(
+    client_id: str,
+    body: ConceptualizationEditRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    from app.services.case_conceptualization_service import (
+        CaseConceptualizationService,
+    )
+
+    db = await get_database()
+    service = CaseConceptualizationService(db, user_id)
+    saved = await service.apply_edits(client_id, body.conceptualization)
+
+    if saved is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No editable conceptualization for client {client_id}",
+        )
+
+    return {"status": "success", "conceptualization": saved.model_dump()}
+
+
+@router.post(
+    "/{client_id}/conceptualization/revisions",
+    summary="Apply accepted/rejected revisions to a case conceptualization",
+    description=(
+        "Merges accepted revisions into a NEW version of the formulation, "
+        "retaining prior versions (history is kept, not delete-then-create). "
+        "Rejected revisions are dropped. Therapist edits are preserved through "
+        "the merge. Returns 404 if the client is unowned or has no current "
+        "formulation."
+    ),
+    response_description="The newly merged case conceptualization version.",
+)
+async def apply_conceptualization_revisions(
+    client_id: str,
+    body: ApplyRevisionsRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    from app.services.case_conceptualization_service import (
+        CaseConceptualizationService,
+    )
+
+    db = await get_database()
+    service = CaseConceptualizationService(db, user_id)
+    new_concept = await service.apply_revisions(client_id, body.revisions)
+
+    if new_concept is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No conceptualization to revise for client {client_id}",
+        )
+
+    return {
+        "status": "success",
+        "conceptualization": new_concept.model_dump(),
+        "version": new_concept.version,
+    }
+
+
+@router.get(
+    "/{client_id}/conceptualization/versions",
+    summary="List all versions of a client's case conceptualization",
+    description=(
+        "Returns the full version history newest-first. Returns 404 if the "
+        "client is unowned or missing."
+    ),
+    response_description="The list of case conceptualization versions.",
+)
+async def list_conceptualization_versions(
+    client_id: str,
+    user_id: str = Depends(get_current_user_id),
+):
+    from app.services.case_conceptualization_service import (
+        CaseConceptualizationService,
+    )
+
+    db = await get_database()
+    service = CaseConceptualizationService(db, user_id)
+    versions = await service.get_versions(client_id)
+
+    if versions is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client with ID {client_id} not found",
+        )
+
+    return {
+        "status": "success",
+        "versions": [v.model_dump() for v in versions],
+    }
 
 
 @router.post(

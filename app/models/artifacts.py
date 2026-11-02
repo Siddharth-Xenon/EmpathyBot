@@ -7,6 +7,7 @@ class ArtifactType:
     ANALYSIS = "analysis"
     SUMMARY = "summary"
     DOCUMENTATION = "documentation"
+    CASE_CONCEPTUALIZATION = "case_conceptualization"
 
 
 class ArtifactInDB(BaseModel):
