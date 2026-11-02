@@ -8,8 +8,6 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from bson import ObjectId
 from google.cloud import storage
 
-import logging
-
 from app.config import settings
 from app.repositories.session_repository import SessionRepository
 from app.repositories.client_repository import ClientRepository
@@ -19,13 +17,14 @@ from app.repositories.artifact_repository import (
 )
 from app.models.session import SessionCreate
 from app.models.artifacts import ArtifactType
-from app.services.transcription_service import TranscriptionService
+from app.services.transcription_queue import (
+    TranscriptionQueue,
+    build_transcription_queue,
+)
 from app.services.ai_features.base import IAServiceFeature
 from app.services.ai_features.analysis_feature import AnalysisFeature
 from app.services.ai_features.summarize_feature import SummarizeFeature
 from app.services.ai_features.documentation_feature import DocumentationFeature
-
-logger = logging.getLogger(__name__)
 
 # GCS Bucket for audio storage
 GCS_BUCKET_NAME = "empathy-audio-uploads-project-8ce44e60-1ef1-431b-b4f"
@@ -36,10 +35,6 @@ FEATURE_REGISTRY: Dict[str, IAServiceFeature] = {
     ArtifactType.DOCUMENTATION: DocumentationFeature(),
 }
 
-# Strong references to in-flight background transcription tasks so the event
-# loop's garbage collector cannot cancel them mid-run.
-_BACKGROUND_TASKS: set = set()
-
 
 class SessionService:
     """Orchestrates therapy sessions for a single therapist (``user_id``).
@@ -49,13 +44,18 @@ class SessionService:
     artifacts) first verify the parent session is owned by this therapist.
     """
 
-    def __init__(self, db: AsyncIOMotorDatabase, user_id: str):
+    def __init__(
+        self,
+        db: AsyncIOMotorDatabase,
+        user_id: str,
+        queue: TranscriptionQueue | None = None,
+    ):
         self.user_id = user_id
         self.session_repo = SessionRepository(db)
         self.transcription_repo = TranscriptionRepository(db)
         self.artifact_repo = ArtifactRepository(db)
         self.client_repo = ClientRepository(db)
-        self.transcription_service = TranscriptionService()
+        self.queue = queue or build_transcription_queue(db)
 
     async def create_session(self, data: SessionCreate) -> Dict[str, Any]:
         if data.client_id:
@@ -138,78 +138,25 @@ class SessionService:
 
         await self.session_repo.update_audio_path(session_id, gcs_uri)
 
-        # Create transcription record (stamped with the owning therapist)
+        # Create the transcription record, mark it ready, and hand it to the
+        # durable queue. The worker submits/polls Sarvam and the client polls
+        # GET /sessions/{id}/transcriptions/{transcription_id} for the result.
         transcription_id = await self.transcription_repo.create(
             session_id=session_id,
             provider=settings.transcription_provider,
             raw_audio_path=gcs_uri,
             user_id=self.user_id,
         )
-
-        # Kick off transcription in the background and return immediately.
-        # Sarvam batch jobs can take up to 15 minutes; the client polls
-        # GET /sessions/{id}/transcriptions/{transcription_id} for the result.
-        task = asyncio.create_task(
-            self._run_transcription_job(session, session_id, transcription_id, gcs_uri)
-        )
-        _BACKGROUND_TASKS.add(task)
-        task.add_done_callback(_BACKGROUND_TASKS.discard)
+        await self.transcription_repo.mark_queued(transcription_id)
+        await self.queue.enqueue(transcription_id)
 
         return {
             "session_id": session_id,
             "transcription_id": transcription_id,
             "audio_path": gcs_uri,
             "provider": settings.transcription_provider,
-            "transcription_status": "pending",
+            "transcription_status": "queued",
         }
-
-    async def _run_transcription_job(
-        self,
-        session: Dict[str, Any],
-        session_id: str,
-        transcription_id: str,
-        gcs_uri: str,
-    ) -> None:
-        """Background job: transcribe the audio, store the result, extract memories.
-
-        Any failure marks the transcription record as `failed` with the error
-        message so the polling client can surface it.
-        """
-        try:
-            # Run transcription in a thread to avoid blocking the event loop
-            transcript = await asyncio.to_thread(
-                self.transcription_service.transcribe_file, gcs_uri
-            )
-            await self.transcription_repo.update_transcript(transcription_id, transcript)
-            await self.session_repo.update_status(session_id, "transcribed")
-        except Exception as e:
-            logger.exception(
-                "Transcription failed for session %s (transcription %s)",
-                session_id,
-                transcription_id,
-            )
-            await self.transcription_repo.mark_failed(transcription_id, str(e))
-            return
-
-        # Auto-extract memories if mem0 is enabled and session has a client_id.
-        # Fire-and-forget: memory extraction must never block or fail the transcription flow.
-        if settings.mem0_enabled and session.get("client_id"):
-            try:
-                from app.services.memory_service import MemoryService
-
-                memory_service = MemoryService()
-                await memory_service.add_from_transcript(
-                    client_id=session["client_id"],
-                    transcript=transcript,
-                    session_id=session_id,
-                    session_date=str(session.get("session_date", "")),
-                )
-            except Exception as e:
-                logger.warning(
-                    "Memory extraction failed for session %s: %s",
-                    session_id,
-                    e,
-                )
 
     async def get_transcription_status(
         self, session_id: str, transcription_id: str
