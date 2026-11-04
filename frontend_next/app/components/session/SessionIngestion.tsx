@@ -9,8 +9,11 @@ import { TelehealthRecordPanel } from "./TelehealthRecordPanel";
 
 type IngestionPhase = "idle" | "uploading" | "transcribing";
 
+// "pending" means an upload URL was issued but the upload was never
+// finalized (multipart uploads are queued before they return). Treating it as
+// in progress would show "Transcribing..." for the full poll timeout and then
+// offer a retry the backend rejects, so only queue/worker states count here.
 const IN_PROGRESS_STATUSES = new Set([
-  "pending",
   "queued",
   "submitting",
   "provider_processing",
