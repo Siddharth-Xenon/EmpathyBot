@@ -23,6 +23,9 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
   const [isDragOver, setIsDragOver] = useState(false);
   const [failedTranscriptionId, setFailedTranscriptionId] = useState<string | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
+  // 0-100 while the direct-to-GCS PUT is in progress; null when unknown
+  // (e.g. the multipart fallback, which cannot report progress).
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   // Recording state
   const [recorder, setRecorder] = useState<AudioRecorder | null>(null);
@@ -93,11 +96,16 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
   ) => {
     if (!file || isUploading) return;
     setFailedTranscriptionId(null);
+    setUploadProgress(null);
     setPhase("uploading");
     let upload: { transcription_id: string } | null = null;
     try {
       const uploadFile = new File([file], filename, { type: file.type });
-      upload = await transcribeService.uploadSessionAudio(sessionId, uploadFile);
+      upload = await transcribeService.uploadSessionAudio(
+        sessionId,
+        uploadFile,
+        setUploadProgress
+      );
 
       // Upload accepted (202) — the backend transcribes in the background.
       // Poll until the job reaches a terminal state.
@@ -118,6 +126,8 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
       }
       alert(e.message || "Upload failed");
       setPhase("idle");
+    } finally {
+      setUploadProgress(null);
     }
   };
 
@@ -186,6 +196,19 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
             <>
               <h3 className="text-xl font-medium text-stone-700 mb-3">Uploading audio...</h3>
               <p className="text-stone-400 font-light leading-relaxed text-sm">Please wait while we securely upload the audio file.</p>
+              {uploadProgress !== null && (
+                <div className="mt-6" aria-live="polite">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-stone-100">
+                    <div
+                      className="h-full rounded-full bg-stone-800 transition-all duration-200"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs font-light text-stone-400">
+                    {uploadProgress}% uploaded
+                  </p>
+                </div>
+              )}
             </>
           ) : (
             <>

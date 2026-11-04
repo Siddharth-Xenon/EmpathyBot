@@ -149,7 +149,7 @@ def test_signed_put_url_sets_content_length_range(monkeypatch):
     monkeypatch.setattr(gcs_service.storage, "Client", lambda: client)
 
     url = gcs_service.generate_signed_put_url(
-        "gs://test-bucket/audio/a.mp3", "audio/mpeg", 900
+        "gs://test-bucket/audio/a.mp3", "audio/mpeg", 900, 1000
     )
 
     assert url == SIGNED_PUT_URL
@@ -157,8 +157,9 @@ def test_signed_put_url_sets_content_length_range(monkeypatch):
     assert blob.kwargs["version"] == "v4"
     assert blob.kwargs["method"] == "PUT"
     assert blob.kwargs["content_type"] == "audio/mpeg"
+    # The signed range uses the client's declared size, not the global max.
     assert blob.kwargs["headers"] == {
-        "x-goog-content-length-range": f"0,{settings.max_audio_upload_bytes}"
+        "x-goog-content-length-range": "0,1000"
     }
     assert blob.kwargs["service_account_email"] == "signer@example.com"
     assert blob.kwargs["access_token"] == "test-token"
@@ -222,8 +223,8 @@ async def test_upload_url_creates_pending_transcription(
     db, _, created = upload_context
     signed_calls = []
 
-    def fake_signed_put_url(gs_uri, content_type, expires_seconds):
-        signed_calls.append((gs_uri, content_type, expires_seconds))
+    def fake_signed_put_url(gs_uri, content_type, expires_seconds, max_size_bytes):
+        signed_calls.append((gs_uri, content_type, expires_seconds, max_size_bytes))
         return SIGNED_PUT_URL
 
     monkeypatch.setattr(gcs_service, "generate_signed_put_url", fake_signed_put_url)
@@ -244,7 +245,7 @@ async def test_upload_url_creates_pending_transcription(
     assert body["gs_uri"].endswith("_bad_name_evil.mp3")
     assert body["expires_at"]
     assert signed_calls == [
-        (body["gs_uri"], "audio/mpeg", settings.audio_upload_url_ttl_seconds)
+        (body["gs_uri"], "audio/mpeg", settings.audio_upload_url_ttl_seconds, 1000)
     ]
 
     doc = await db["transcriptions"].find_one(

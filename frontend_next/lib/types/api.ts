@@ -130,6 +130,30 @@ export interface TranscriptionStatusResponse {
     transcription: Transcription;
 }
 
+/** Body for POST /sessions/{id}/audio-upload-url (direct-to-GCS upload). */
+export interface AudioUploadUrlRequest {
+    filename: string;
+    content_type: string;
+    size_bytes: number;
+}
+
+/** Response for POST /sessions/{id}/audio-upload-url. */
+export interface AudioUploadUrlResponse {
+    upload_url: string;
+    gs_uri: string;
+    transcription_id: string;
+    expires_at: string;
+}
+
+/** Response for POST /sessions/{id}/transcriptions/{tid}/finalize. */
+export interface FinalizeUploadResponse {
+    status: string;
+    session_id: string;
+    transcription_id: string;
+    provider: string;
+    transcription_status: TranscriptionStatus;
+}
+
 export interface RunFeatureResponse {
     status: string;
     artifact_id: string;

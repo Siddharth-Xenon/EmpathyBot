@@ -209,6 +209,9 @@ class SessionService:
             gs_uri,
             content_type.strip(),
             settings.audio_upload_url_ttl_seconds,
+            # Sign the client's declared size so the browser's
+            # x-goog-content-length-range header matches the signature.
+            size_bytes,
         )
 
         transcription_id = await self.transcription_repo.create(

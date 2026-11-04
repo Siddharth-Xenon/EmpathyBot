@@ -40,9 +40,13 @@ def _parse_gs_uri(gs_uri: str) -> tuple[str, str]:
 
 
 def generate_signed_put_url(
-    gs_uri: str, content_type: str, expires_seconds: int
+    gs_uri: str, content_type: str, expires_seconds: int, max_size_bytes: int
 ) -> str:
     """Return a V4 signed URL the browser can PUT the audio file to.
+
+    ``max_size_bytes`` is the client's declared file size, which is signed
+    into ``x-goog-content-length-range``. The browser PUT must send exactly
+    ``0,<max_size_bytes>`` for that header or GCS rejects the upload.
 
     On Cloud Run the runtime service account has no downloadable private key,
     so signing is delegated to IAM ``signBlob``: passing ``credentials=`` and
@@ -66,9 +70,9 @@ def generate_signed_put_url(
         method="PUT",
         content_type=content_type,
         # GCS enforces the declared size on signed uploads: the browser PUT
-        # must carry a matching Content-Length within this range.
+        # must send this exact header value.
         headers={
-            "x-goog-content-length-range": f"0,{settings.max_audio_upload_bytes}"
+            "x-goog-content-length-range": f"0,{max_size_bytes}"
         },
         credentials=credentials,
         service_account_email=signing_email,
