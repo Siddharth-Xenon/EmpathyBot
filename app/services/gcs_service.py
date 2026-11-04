@@ -65,6 +65,11 @@ def generate_signed_put_url(
         expiration=timedelta(seconds=expires_seconds),
         method="PUT",
         content_type=content_type,
+        # GCS enforces the declared size on signed uploads: the browser PUT
+        # must carry a matching Content-Length within this range.
+        headers={
+            "x-goog-content-length-range": f"0,{settings.max_audio_upload_bytes}"
+        },
         credentials=credentials,
         service_account_email=signing_email,
         access_token=credentials.token,

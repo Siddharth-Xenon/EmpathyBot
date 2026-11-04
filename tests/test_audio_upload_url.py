@@ -40,6 +40,45 @@ async def _unexpected_gcs_call(*args, **kwargs):
     raise AssertionError("GCS should not be contacted for this request")
 
 
+class _FakeCredentials:
+    def __init__(self):
+        self.token = "test-token"
+        self.service_account_email = "signer@example.com"
+        self.refreshed = False
+
+    def refresh(self, request):
+        self.refreshed = True
+
+
+class _FakeSigningBlob:
+    def __init__(self):
+        self.kwargs = None
+
+    def generate_signed_url(self, **kwargs):
+        self.kwargs = kwargs
+        return SIGNED_PUT_URL
+
+
+class _FakeSigningBucket:
+    def __init__(self, blob):
+        self.blob_obj = blob
+        self.object_name = None
+
+    def blob(self, name):
+        self.object_name = name
+        return self.blob_obj
+
+
+class _FakeSigningClient:
+    def __init__(self, bucket):
+        self.bucket_obj = bucket
+        self.bucket_name = None
+
+    def bucket(self, name):
+        self.bucket_name = name
+        return self.bucket_obj
+
+
 @pytest_asyncio.fixture
 async def async_client():
     transport = ASGITransport(app=app)
@@ -94,6 +133,36 @@ async def _request_upload_url(client, session_id, **overrides):
     }
     payload.update(overrides)
     return await client.post(f"/sessions/{session_id}/audio-upload-url", json=payload)
+
+
+# ── Signed URL construction ───────────────────────────────────────────
+
+
+def test_signed_put_url_sets_content_length_range(monkeypatch):
+    credentials = _FakeCredentials()
+    monkeypatch.setattr(
+        gcs_service.google.auth, "default", lambda: (credentials, None)
+    )
+    blob = _FakeSigningBlob()
+    bucket = _FakeSigningBucket(blob)
+    client = _FakeSigningClient(bucket)
+    monkeypatch.setattr(gcs_service.storage, "Client", lambda: client)
+
+    url = gcs_service.generate_signed_put_url(
+        "gs://test-bucket/audio/a.mp3", "audio/mpeg", 900
+    )
+
+    assert url == SIGNED_PUT_URL
+    assert bucket.object_name == "audio/a.mp3"
+    assert blob.kwargs["version"] == "v4"
+    assert blob.kwargs["method"] == "PUT"
+    assert blob.kwargs["content_type"] == "audio/mpeg"
+    assert blob.kwargs["headers"] == {
+        "x-goog-content-length-range": f"0,{settings.max_audio_upload_bytes}"
+    }
+    assert blob.kwargs["service_account_email"] == "signer@example.com"
+    assert blob.kwargs["access_token"] == "test-token"
+    assert credentials.refreshed
 
 
 # ── Upload URL ────────────────────────────────────────────────────────
@@ -325,3 +394,57 @@ async def test_finalize_enqueues_transcription(async_client, upload_context, mon
     assert doc["status"] == "queued"
     session = await db["sessions"].find_one({"_id": ObjectId(session_id)})
     assert session["audio_file_path"] == gs_uri
+
+
+@pytest.mark.asyncio
+async def test_finalize_is_idempotent_for_queued_transcription(
+    async_client, upload_context, monkeypatch
+):
+    db, queue, created = upload_context
+    session_id = await _create_session(db, TEST_USER_ID, created)
+    gs_uri = f"gs://{settings.gcs_bucket_name}/{TEST_USER_ID}/{session_id}/a.mp3"
+    transcription_id = await _create_pending_transcription(
+        db, session_id, TEST_USER_ID, gs_uri
+    )
+    await TranscriptionRepository(db).mark_queued(transcription_id)
+    # A re-sent finalize must not need the object or re-enqueue the job.
+    monkeypatch.setattr(gcs_service, "get_object_metadata", _unexpected_gcs_call)
+
+    response = await async_client.post(
+        f"/sessions/{session_id}/transcriptions/{transcription_id}/finalize"
+    )
+
+    assert response.status_code == 202
+    assert response.json()["transcription_status"] == "queued"
+    assert queue.calls == []
+    doc = await db["transcriptions"].find_one({"_id": ObjectId(transcription_id)})
+    assert doc["status"] == "queued"
+
+
+@pytest.mark.asyncio
+async def test_finalize_rejects_failed_transcription(
+    async_client, upload_context, monkeypatch
+):
+    db, queue, created = upload_context
+    session_id = await _create_session(db, TEST_USER_ID, created)
+    gs_uri = f"gs://{settings.gcs_bucket_name}/{TEST_USER_ID}/{session_id}/a.mp3"
+    transcription_id = await _create_pending_transcription(
+        db, session_id, TEST_USER_ID, gs_uri
+    )
+    await TranscriptionRepository(db).mark_failed_terminal(
+        transcription_id, "provider failed"
+    )
+    monkeypatch.setattr(
+        gcs_service,
+        "get_object_metadata",
+        lambda uri: {"size": 1000, "content_type": "audio/mpeg"},
+    )
+
+    response = await async_client.post(
+        f"/sessions/{session_id}/transcriptions/{transcription_id}/finalize"
+    )
+
+    assert response.status_code == 400
+    assert queue.calls == []
+    doc = await db["transcriptions"].find_one({"_id": ObjectId(transcription_id)})
+    assert doc["status"] == "failed"

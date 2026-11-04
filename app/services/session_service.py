@@ -128,8 +128,11 @@ class SessionService:
         if not session:
             raise ValueError(f"Session {session_id} not found")
 
+        # Object keys are {user_id}/{session_id}/{timestamp}_{sanitized_filename}
+        # so fallback uploads land in the same owner-scoped prefix as direct ones.
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        filename = f"{timestamp}_{file.filename}"
+        safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", file.filename or "audio")
+        filename = f"{self.user_id}/{session_id}/{timestamp}_{safe_filename}"
 
         # Upload directly to Google Cloud Storage
         storage_client = storage.Client()
