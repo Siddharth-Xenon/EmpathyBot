@@ -9,11 +9,26 @@ import { TelehealthRecordPanel } from "./TelehealthRecordPanel";
 
 type IngestionPhase = "idle" | "uploading" | "transcribing";
 
+// "pending" means an upload URL was issued but the upload was never
+// finalized (multipart uploads are queued before they return). Treating it as
+// in progress would show "Transcribing..." for the full poll timeout and then
+// offer a retry the backend rejects, so only queue/worker states count here.
+const IN_PROGRESS_STATUSES = new Set([
+  "queued",
+  "submitting",
+  "provider_processing",
+]);
+
 export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: string; onUploadComplete: () => void }) {
   const [activeTab, setActiveTab] = useState<"record" | "telehealth" | "upload">("record");
   const [phase, setPhase] = useState<IngestionPhase>("idle");
   const isUploading = phase !== "idle";
   const [isDragOver, setIsDragOver] = useState(false);
+  const [failedTranscriptionId, setFailedTranscriptionId] = useState<string | null>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
+  // 0-100 while the direct-to-GCS PUT is in progress; null when unknown
+  // (e.g. the multipart fallback, which cannot report progress).
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   // Recording state
   const [recorder, setRecorder] = useState<AudioRecorder | null>(null);
@@ -52,10 +67,12 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      let transcriptionId: string | null = null;
       try {
         const res = await sessionsService.getSessionTranscript(sessionId);
         const t = res.transcription;
-        if (cancelled || !t || t.status !== "pending" || !t._id) return;
+        if (cancelled || !t || !t._id || !IN_PROGRESS_STATUSES.has(t.status ?? "")) return;
+        transcriptionId = t._id;
         setPhase("transcribing");
         await transcribeService.waitForTranscription(sessionId, t._id);
         if (cancelled) return;
@@ -65,6 +82,7 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
       } catch (e: any) {
         if (cancelled) return;
         if (e instanceof TranscriptionFailedError) {
+          if (transcriptionId) setFailedTranscriptionId(transcriptionId);
           alert(e.message);
         }
         setPhase("idle");
@@ -80,10 +98,17 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
     options: { clearBackup?: boolean } = {}
   ) => {
     if (!file || isUploading) return;
+    setFailedTranscriptionId(null);
+    setUploadProgress(null);
     setPhase("uploading");
+    let upload: { transcription_id: string } | null = null;
     try {
       const uploadFile = new File([file], filename, { type: file.type });
-      const upload = await transcribeService.uploadSessionAudio(sessionId, uploadFile);
+      upload = await transcribeService.uploadSessionAudio(
+        sessionId,
+        uploadFile,
+        setUploadProgress
+      );
 
       // Upload accepted (202) — the backend transcribes in the background.
       // Poll until the job reaches a terminal state.
@@ -99,8 +124,31 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
       onUploadComplete();
     } catch (e: any) {
       console.error("Upload or transcription failed", e);
+      if (e instanceof TranscriptionFailedError && upload) {
+        setFailedTranscriptionId(upload.transcription_id);
+      }
       alert(e.message || "Upload failed");
       setPhase("idle");
+    } finally {
+      setUploadProgress(null);
+    }
+  };
+
+  const handleRetry = async () => {
+    if (!failedTranscriptionId || isRetrying) return;
+    setIsRetrying(true);
+    setPhase("transcribing");
+    try {
+      await transcribeService.retryTranscription(sessionId, failedTranscriptionId);
+      await transcribeService.waitForTranscription(sessionId, failedTranscriptionId);
+      setFailedTranscriptionId(null);
+      await clearSavedRecording(sessionId);
+      onUploadComplete();
+    } catch (e: any) {
+      alert(e.message || "Retry failed");
+      setPhase("idle");
+    } finally {
+      setIsRetrying(false);
     }
   };
 
@@ -151,6 +199,19 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
             <>
               <h3 className="text-xl font-medium text-stone-700 mb-3">Uploading audio...</h3>
               <p className="text-stone-400 font-light leading-relaxed text-sm">Please wait while we securely upload the audio file.</p>
+              {uploadProgress !== null && (
+                <div className="mt-6" aria-live="polite">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-stone-100">
+                    <div
+                      className="h-full rounded-full bg-stone-800 transition-all duration-200"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs font-light text-stone-400">
+                    {uploadProgress}% uploaded
+                  </p>
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -206,6 +267,24 @@ export function SessionIngestion({ sessionId, onUploadComplete }: { sessionId: s
           </button>
         </div>
       </div>
+
+      {failedTranscriptionId && (
+        <div className="mx-8 mt-2 mb-4 rounded-2xl border border-red-100 bg-red-50/60 p-4 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-stone-700">Transcription failed</p>
+            <p className="text-xs text-stone-400">
+              Retry the job without re-uploading the audio.
+            </p>
+          </div>
+          <button
+            onClick={handleRetry}
+            disabled={isRetrying}
+            className="shrink-0 px-4 py-2 rounded-xl bg-stone-800 text-white text-sm font-medium disabled:opacity-50"
+          >
+            {isRetrying ? "Retrying…" : "Retry transcription"}
+          </button>
+        </div>
+      )}
 
       {activeTab === "telehealth" && supportsTelehealth ? (
         <TelehealthRecordPanel

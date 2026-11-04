@@ -7,6 +7,9 @@ from enum import Enum
 
 class TranscriptionStatus(str, Enum):
     PENDING = "pending"
+    QUEUED = "queued"
+    SUBMITTING = "submitting"
+    PROVIDER_PROCESSING = "provider_processing"
     COMPLETED = "completed"
     FAILED = "failed"
 
@@ -38,6 +41,35 @@ class TranscriptionInDB(BaseModel):
     error: Optional[str] = Field(
         default=None, description="Error message when the transcription failed"
     )
+    attempts: int = Field(default=0, description="Number of submit attempts")
+    poll_attempts: int = Field(default=0, description="Number of provider status polls")
+    provider_job_id: Optional[str] = Field(
+        default=None, description="Provider batch job identifier"
+    )
+    provider_state: Optional[str] = Field(
+        default=None, description="Last observed provider job state"
+    )
+    next_poll_at: Optional[datetime] = Field(
+        default=None, description="When the next status poll is due"
+    )
+    last_error: Optional[str] = Field(
+        default=None, description="Most recent retryable error"
+    )
+    queued_at: Optional[datetime] = Field(
+        default=None, description="When the job was queued for submission"
+    )
+    started_at: Optional[datetime] = Field(
+        default=None, description="When the submit attempt started"
+    )
+    finished_at: Optional[datetime] = Field(
+        default=None, description="When the job reached a terminal state"
+    )
+    lease_expires_at: Optional[datetime] = Field(
+        default=None, description="Submit lease expiry"
+    )
+    poll_lease_expires_at: Optional[datetime] = Field(
+        default=None, description="Poll lease expiry"
+    )
     created_at: datetime = Field(
         default_factory=datetime.utcnow,
         description="Timestamp when the transcription record was created",
@@ -53,5 +85,16 @@ class TranscriptionResponse(BaseModel):
     transcript: List[TranscriptSegment] = Field(..., description="The parsed and standardized transcript segments")
     status: TranscriptionStatus = Field(..., description="Current status of the transcription")
     error: Optional[str] = Field(default=None, description="Error message when the transcription failed")
+    attempts: int = Field(default=0, description="Number of submit attempts")
+    poll_attempts: int = Field(default=0, description="Number of provider status polls")
+    provider_job_id: Optional[str] = Field(default=None, description="Provider batch job identifier")
+    provider_state: Optional[str] = Field(default=None, description="Last observed provider job state")
+    next_poll_at: Optional[datetime] = Field(default=None, description="When the next status poll is due")
+    last_error: Optional[str] = Field(default=None, description="Most recent retryable error")
+    queued_at: Optional[datetime] = Field(default=None, description="When the job was queued for submission")
+    started_at: Optional[datetime] = Field(default=None, description="When the submit attempt started")
+    finished_at: Optional[datetime] = Field(default=None, description="When the job reached a terminal state")
+    lease_expires_at: Optional[datetime] = Field(default=None, description="Submit lease expiry")
+    poll_lease_expires_at: Optional[datetime] = Field(default=None, description="Poll lease expiry")
     created_at: datetime = Field(..., description="Timestamp when the transcription record was created")
 

@@ -6,9 +6,14 @@ from fastapi.responses import StreamingResponse
 from google.cloud import storage
 from typing import Optional
 
+from app.config import settings
 from app.models.session import SessionCreate
 from app.models.artifacts import ArtifactType
-from app.services.session_service import SessionService
+from app.services.session_service import (
+    AudioUploadNotFoundError,
+    AudioUploadValidationError,
+    SessionService,
+)
 from app.api.dependencies import get_session_service
 
 router = APIRouter()
@@ -224,6 +229,86 @@ async def upload_audio(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+class AudioUploadUrlRequest(BaseModel):
+    filename: str
+    content_type: str
+    size_bytes: int
+
+
+def _require_direct_upload_enabled() -> None:
+    if not settings.audio_direct_upload_enabled:
+        raise HTTPException(
+            status_code=501,
+            detail="Direct audio uploads are disabled",
+        )
+
+
+@router.post(
+    "/{session_id}/audio-upload-url",
+    summary="Create a signed URL for direct-to-GCS audio upload",
+    description=(
+        "Returns a short-lived signed PUT URL plus a `pending` transcription "
+        "record. The client uploads the audio file directly to GCS, then calls "
+        "the finalize endpoint to queue transcription. Returns `501` while "
+        "direct uploads are disabled."
+    ),
+    response_description=(
+        "The signed upload URL, target GCS URI, transcription ID, and expiry."
+    ),
+    responses={
+        400: {"description": "Unsupported content type or file too large."},
+        404: {"description": "Session not found."},
+        501: {"description": "Direct uploads are disabled."},
+    },
+)
+async def create_audio_upload_url(
+    session_id: str,
+    data: AudioUploadUrlRequest,
+    service: SessionService = Depends(get_session_service),
+):
+    _require_direct_upload_enabled()
+    try:
+        return await service.create_audio_upload_url(
+            session_id=session_id,
+            filename=data.filename,
+            content_type=data.content_type,
+            size_bytes=data.size_bytes,
+        )
+    except AudioUploadNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except AudioUploadValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post(
+    "/{session_id}/transcriptions/{transcription_id}/finalize",
+    status_code=202,
+    summary="Finalize a direct-to-GCS audio upload",
+    description=(
+        "Verifies the uploaded object exists with an allowed content type and "
+        "size, records it on the session, and enqueues the transcription job."
+    ),
+    response_description="The queued transcription job.",
+    responses={
+        400: {"description": "Object missing, wrong content type, or too large."},
+        404: {"description": "Session or transcription not found."},
+        501: {"description": "Direct uploads are disabled."},
+    },
+)
+async def finalize_audio_upload(
+    session_id: str,
+    transcription_id: str,
+    service: SessionService = Depends(get_session_service),
+):
+    _require_direct_upload_enabled()
+    try:
+        return await service.finalize_audio_upload(session_id, transcription_id)
+    except AudioUploadNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except AudioUploadValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.get(
     "/{session_id}/transcriptions/{transcription_id}",
     summary="Poll the status of a transcription job",
@@ -247,6 +332,32 @@ async def get_transcription_status(
             detail="Transcription not found for this session",
         )
     return {"status": "success", "transcription": transcription}
+
+
+@router.post(
+    "/{session_id}/transcriptions/{transcription_id}/retry",
+    status_code=202,
+    summary="Retry a failed transcription",
+    description=(
+        "Resets a failed transcription to queued and enqueues it again. "
+        "Only failed jobs can be retried."
+    ),
+    responses={
+        400: {"description": "Transcription is not in a failed state."},
+        404: {"description": "Session or transcription not found."},
+    },
+)
+async def retry_transcription(
+    session_id: str,
+    transcription_id: str,
+    service: SessionService = Depends(get_session_service),
+):
+    try:
+        return await service.retry_transcription(session_id, transcription_id)
+    except ValueError as e:
+        detail = str(e)
+        status_code = 404 if "not found" in detail else 400
+        raise HTTPException(status_code=status_code, detail=detail)
 
 
 @router.post(

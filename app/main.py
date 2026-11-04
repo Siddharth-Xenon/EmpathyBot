@@ -4,7 +4,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, chat, transcription, sessions, templates, clients
+from app.api.routes import (
+    auth,
+    chat,
+    clients,
+    internal_tasks,
+    sessions,
+    templates,
+    transcription,
+)
 from app.config import settings
 from app.database import get_database, close_database, ensure_indexes
 
@@ -43,6 +51,7 @@ app.include_router(transcription.router, prefix="/transcribe", tags=["transcript
 app.include_router(clients.router, prefix="/clients", tags=["clients"])
 app.include_router(sessions.router, prefix="/sessions", tags=["sessions"])
 app.include_router(templates.router, prefix="/templates", tags=["templates"])
+app.include_router(internal_tasks.router, prefix="/internal/tasks", tags=["internal"])
 
 
 

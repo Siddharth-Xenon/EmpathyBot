@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test:transcription": "node --test tests/transcribe-retry.test.cjs tests/transcribe-upload.test.cjs",
     "clean": "next clean"
   },
   "dependencies": {
