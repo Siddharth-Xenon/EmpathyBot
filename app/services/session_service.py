@@ -1,6 +1,7 @@
 
 import asyncio
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 from typing import Any, Dict, List
 
 from fastapi import UploadFile
@@ -17,6 +18,7 @@ from app.repositories.artifact_repository import (
 )
 from app.models.session import SessionCreate
 from app.models.artifacts import ArtifactType
+from app.services import gcs_service
 from app.services.transcription_queue import (
     TranscriptionQueue,
     build_transcription_queue,
@@ -26,8 +28,14 @@ from app.services.ai_features.analysis_feature import AnalysisFeature
 from app.services.ai_features.summarize_feature import SummarizeFeature
 from app.services.ai_features.documentation_feature import DocumentationFeature
 
-# GCS Bucket for audio storage
-GCS_BUCKET_NAME = "empathy-audio-uploads-project-8ce44e60-1ef1-431b-b4f"
+
+class AudioUploadNotFoundError(ValueError):
+    """Session/transcription is missing or owned by another therapist (404)."""
+
+
+class AudioUploadValidationError(ValueError):
+    """A direct-upload request is invalid (400)."""
+
 
 FEATURE_REGISTRY: Dict[str, IAServiceFeature] = {
     ArtifactType.ANALYSIS: AnalysisFeature(),
@@ -125,7 +133,7 @@ class SessionService:
 
         # Upload directly to Google Cloud Storage
         storage_client = storage.Client()
-        bucket = storage_client.bucket(GCS_BUCKET_NAME)
+        bucket = storage_client.bucket(settings.gcs_bucket_name)
         blob = bucket.blob(filename)
 
         # Upload from file-like object (in a thread — the GCS client is blocking)
@@ -134,7 +142,7 @@ class SessionService:
         )
 
         # The stored path is now the GCS URI
-        gcs_uri = f"gs://{GCS_BUCKET_NAME}/{filename}"
+        gcs_uri = f"gs://{settings.gcs_bucket_name}/{filename}"
 
         await self.session_repo.update_audio_path(session_id, gcs_uri)
 
@@ -155,6 +163,131 @@ class SessionService:
             "transcription_id": transcription_id,
             "audio_path": gcs_uri,
             "provider": settings.transcription_provider,
+            "transcription_status": "queued",
+        }
+
+    async def create_audio_upload_url(
+        self,
+        session_id: str,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+    ) -> Dict[str, Any]:
+        """Create a pending transcription and a signed PUT URL for direct upload.
+
+        The browser uploads the audio straight to GCS; ``finalize_audio_upload``
+        then verifies the object and hands the job to the durable queue. This
+        bypasses the Cloud Run request-size limit for long recordings.
+        """
+        session = await self.session_repo.get_by_id(session_id, self.user_id)
+        if not session:
+            raise AudioUploadNotFoundError(f"Session {session_id} not found")
+
+        normalized_content_type = content_type.strip().lower()
+        if normalized_content_type not in gcs_service.ALLOWED_AUDIO_CONTENT_TYPES:
+            raise AudioUploadValidationError(
+                f"Unsupported audio content type: {content_type}"
+            )
+        if size_bytes <= 0 or size_bytes > settings.max_audio_upload_bytes:
+            raise AudioUploadValidationError(
+                "Audio file must be between 1 and "
+                f"{settings.max_audio_upload_bytes} bytes"
+            )
+
+        # Object keys are {user_id}/{session_id}/{timestamp}_{sanitized_filename}
+        # so audio never lands in another therapist's prefix.
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename)
+        object_name = f"{self.user_id}/{session_id}/{timestamp}_{safe_filename}"
+        gs_uri = f"gs://{settings.gcs_bucket_name}/{object_name}"
+
+        upload_url = await asyncio.to_thread(
+            gcs_service.generate_signed_put_url,
+            gs_uri,
+            content_type.strip(),
+            settings.audio_upload_url_ttl_seconds,
+        )
+
+        transcription_id = await self.transcription_repo.create(
+            session_id=session_id,
+            provider=settings.transcription_provider,
+            raw_audio_path=gs_uri,
+            user_id=self.user_id,
+        )
+
+        return {
+            "upload_url": upload_url,
+            "gs_uri": gs_uri,
+            "transcription_id": transcription_id,
+            "expires_at": datetime.utcnow()
+            + timedelta(seconds=settings.audio_upload_url_ttl_seconds),
+        }
+
+    async def finalize_audio_upload(
+        self, session_id: str, transcription_id: str
+    ) -> Dict[str, Any]:
+        """Verify the directly uploaded object and enqueue its transcription."""
+        session = await self.session_repo.get_by_id(session_id, self.user_id)
+        if not session:
+            raise AudioUploadNotFoundError(f"Session {session_id} not found")
+
+        transcription = await self.transcription_repo.get_by_id(transcription_id)
+        if not transcription or transcription.get("session_id") != session_id:
+            raise AudioUploadNotFoundError(
+                f"Transcription {transcription_id} not found for session {session_id}"
+            )
+
+        status = transcription.get("status")
+        if status != "pending":
+            # A re-sent finalize (e.g. the browser lost the first response) must
+            # not reset a job that is already queued or running.
+            if status in {"queued", "submitting", "provider_processing", "completed"}:
+                return {
+                    "status": "accepted",
+                    "session_id": session_id,
+                    "transcription_id": transcription_id,
+                    "provider": transcription.get("provider"),
+                    "transcription_status": status,
+                }
+            raise AudioUploadValidationError(
+                f"Transcription {transcription_id} is not awaiting an upload"
+            )
+
+        gs_uri = transcription.get("raw_audio_path") or ""
+        if not gs_uri.startswith("gs://"):
+            raise AudioUploadValidationError(
+                "Transcription has no uploaded audio object"
+            )
+
+        metadata = await asyncio.to_thread(gcs_service.get_object_metadata, gs_uri)
+        if not metadata:
+            raise AudioUploadValidationError(
+                "Uploaded audio object was not found in storage"
+            )
+
+        size = metadata.get("size")
+        if size is None or size <= 0 or size > settings.max_audio_upload_bytes:
+            raise AudioUploadValidationError(
+                "Uploaded audio object is empty or exceeds the size limit"
+            )
+
+        stored_content_type = (
+            (metadata.get("content_type") or "").split(";")[0].strip().lower()
+        )
+        if stored_content_type not in gcs_service.ALLOWED_AUDIO_CONTENT_TYPES:
+            raise AudioUploadValidationError(
+                f"Unsupported audio content type: {metadata.get('content_type')}"
+            )
+
+        await self.session_repo.update_audio_path(session_id, gs_uri)
+        await self.transcription_repo.mark_queued(transcription_id)
+        await self.queue.enqueue(transcription_id)
+
+        return {
+            "status": "accepted",
+            "session_id": session_id,
+            "transcription_id": transcription_id,
+            "provider": transcription.get("provider"),
             "transcription_status": "queued",
         }
 
