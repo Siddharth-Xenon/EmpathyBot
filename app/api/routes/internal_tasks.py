@@ -7,14 +7,19 @@ Google-signed OIDC token instead.
 """
 
 import logging
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from app.config import settings
 from app.database import get_database
+from app.repositories.artifact_repository import TranscriptionRepository
 from app.services.transcription_job_service import TranscriptionJobService
-from app.services.transcription_queue import build_transcription_queue
+from app.services.transcription_queue import (
+    TranscriptionQueue,
+    build_transcription_queue,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +33,11 @@ class TranscriptionTaskRequest(BaseModel):
 async def get_transcription_job_service() -> TranscriptionJobService:
     db = await get_database()
     return TranscriptionJobService(db, queue=build_transcription_queue(db))
+
+
+async def get_reaper_queue() -> TranscriptionQueue:
+    db = await get_database()
+    return build_transcription_queue(db)
 
 
 async def verify_internal_task(request: Request) -> None:
@@ -88,3 +98,40 @@ async def run_transcription_task(
         outcome,
     )
     return Response(status_code=204)
+
+
+@router.post("/reap", dependencies=[Depends(verify_internal_task)])
+async def reap_stuck_transcriptions(
+    queue: TranscriptionQueue = Depends(get_reaper_queue),
+):
+    db = await get_database()
+    repo = TranscriptionRepository(db)
+    now = datetime.utcnow()
+    grace = now - timedelta(seconds=settings.transcription_reaper_grace_seconds)
+    batch_size = settings.transcription_reaper_batch_size
+
+    due_polls = await repo.list_due_polls(now, batch_size)
+    for doc in due_polls:
+        await queue.enqueue(doc["_id"])
+
+    stale_submissions = await repo.list_stale_submissions(now, batch_size)
+    for doc in stale_submissions:
+        await repo.mark_queued(doc["_id"])
+        await queue.enqueue(doc["_id"])
+
+    stale_queued = await repo.list_stale_queued(grace, batch_size)
+    for doc in stale_queued:
+        await queue.enqueue(doc["_id"])
+
+    logger.info(
+        "event=transcription_reap due_polls=%s stale_submissions=%s stale_queued=%s",
+        len(due_polls),
+        len(stale_submissions),
+        len(stale_queued),
+    )
+    return {
+        "status": "success",
+        "due_polls": len(due_polls),
+        "stale_submissions": len(stale_submissions),
+        "stale_queued": len(stale_queued),
+    }

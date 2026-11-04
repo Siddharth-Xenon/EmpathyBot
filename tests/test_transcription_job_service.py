@@ -4,6 +4,7 @@ No MongoDB, no Sarvam, and no Cloud Tasks: the repositories are in-memory,
 the provider is deterministic, and the queue only records calls.
 """
 
+import logging
 from datetime import datetime, timedelta
 
 import pytest
@@ -297,3 +298,31 @@ async def test_non_batch_provider_completes_in_one_step():
 
     assert repo.docs["t1"]["status"] == "completed"
     assert repo.docs["t1"]["transcript"][0]["text"] == "sync path"
+
+
+@pytest.mark.asyncio
+async def test_retryable_failure_logs_event(monkeypatch, caplog):
+    monkeypatch.setattr(
+        "app.services.transcription_job_service.settings.transcription_submit_max_attempts",
+        2,
+    )
+    caplog.set_level(logging.WARNING)
+    service, repo, _ = make_service(provider=FailingOnSubmitProvider())
+
+    assert await service.advance("t1") == "retry_scheduled"
+
+    assert "event=transcription_retry" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_terminal_failure_logs_event(monkeypatch, caplog):
+    monkeypatch.setattr(
+        "app.services.transcription_job_service.settings.transcription_submit_max_attempts",
+        1,
+    )
+    caplog.set_level(logging.ERROR)
+    service, repo, _ = make_service(provider=FailingOnSubmitProvider())
+
+    assert await service.advance("t1") == "failed"
+
+    assert "event=transcription_failed" in caplog.text
