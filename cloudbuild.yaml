@@ -18,6 +18,29 @@ steps:
     - 'asia-south1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/empathy-backend:$COMMIT_SHA'
     - '--region'
     - 'asia-south1'
+    # Long enough for a cold start and traffic migration on a slow deploy day.
+    - '--timeout=1800'
+
+  # Point Cloud Tasks at the URL Cloud Run assigned to this service. The OIDC
+  # audience must be the bare service URL; /internal/tasks/transcribe verifies
+  # tokens against CLOUD_TASKS_AUDIENCE.
+  #
+  # `$$` is Cloud Build's escape for a literal `$`, so bash expands these
+  # variables rather than Cloud Build's substitution engine. No secrets are set
+  # here: database/API/JWT values come from Secret Manager at deploy time.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'bash'
+    args:
+    - '-c'
+    - |
+      set -euo pipefail
+      SERVICE_URL=$$(gcloud run services describe empathy-backend \
+        --region=asia-south1 \
+        --format='value(status.url)')
+      echo "Setting CLOUD_TASKS_WORKER_URL to $${SERVICE_URL}/internal/tasks/transcribe"
+      gcloud run services update empathy-backend \
+        --region=asia-south1 \
+        --update-env-vars=CLOUD_TASKS_WORKER_URL=$${SERVICE_URL}/internal/tasks/transcribe,CLOUD_TASKS_AUDIENCE=$${SERVICE_URL}
 
 images:
   - 'asia-south1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/empathy-backend:$COMMIT_SHA'
