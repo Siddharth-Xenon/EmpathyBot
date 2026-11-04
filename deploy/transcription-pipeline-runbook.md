@@ -23,19 +23,23 @@ the repository and must be filled in by the operator.
 
 ```bash
 export PROJECT_ID="<your-gcp-project-id>"          # gcloud config get-value project
+# Every command below runs against this project; set it explicitly to avoid
+# deploying to whichever project the operator's gcloud config currently points at.
+gcloud config set project "$PROJECT_ID"
+
 export REGION="asia-south1"
 export SERVICE="empathy-backend"
 export BUCKET="empathy-audio-uploads-project-8ce44e60-1ef1-431b-b4f"  # GCS_BUCKET_NAME
 export QUEUE="transcription-jobs"
 export INVOKER_SA="empathy-task-invoker@${PROJECT_ID}.iam.gserviceaccount.com"
+export PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 
 # Runtime identity of the Cloud Run service. Empty output means the default
 # Compute Engine service account is in use.
 export RUNTIME_SA="$(gcloud run services describe "$SERVICE" \
   --region="$REGION" --format='value(spec.template.spec.serviceAccountName)')"
 if [ -z "$RUNTIME_SA" ]; then
-  export RUNTIME_SA="$(gcloud projects describe "$PROJECT_ID" \
-    --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
+  export RUNTIME_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 fi
 echo "Runtime service account: $RUNTIME_SA"
 
@@ -109,6 +113,23 @@ so the invoker can reach `/internal/tasks/transcribe` and
 `/internal/tasks/reap`. The app verifies the OIDC token's `email` claim against
 `CLOUD_TASKS_SERVICE_ACCOUNT_EMAIL`, so use this same account for both Cloud
 Tasks and Scheduler.
+
+Cloud Tasks creates each task as the invoker identity, so the Cloud Tasks
+service agent must be allowed to act as it:
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding "$INVOKER_SA" \
+  --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-cloudtasks.iam.gserviceaccount.com" \
+  --role="roles/iam.serviceAccountUser"
+```
+
+Without that binding, `tasks.create` fails with `PERMISSION_DENIED`
+(`iam.serviceAccounts.actAs`), and no transcription job is ever enqueued.
+
+The identity that creates the **Cloud Scheduler** job also needs
+`iam.serviceAccounts.actAs` on `$INVOKER_SA` (for example via
+`roles/iam.serviceAccountUser`); otherwise `gcloud scheduler jobs create`
+fails with a permission error about the OIDC service account.
 
 Verify:
 
@@ -190,12 +211,23 @@ gcloud iam service-accounts get-iam-policy "$RUNTIME_SA" \
 
 ## 4. Cloud Run environment variables
 
-The service reads these from `app/config.py`. Set all non-secret values in one
-update (secrets stay in Secret Manager and are wired with `--set-secrets` by the
-existing deploy configuration):
+The service reads these from `app/config.py`. `cloudbuild.yaml` does **not**
+pass secrets: it has no `--set-secrets` (or secret-valued `--set-env-vars`), so
+it deploys the service with whatever environment the service already has.
+Required secrets (`MONGO_DB_CONN_STR`, `SARVAM_API_KEY`, `GEMINI_API_KEY`,
+`JWT_SECRET`) are managed out-of-band — Secret Manager mounted with a separate
+`gcloud run services update --set-secrets=...`, or the console — and must be
+verified independently before rollout.
+
+**Precondition:** do not set `CLOUD_TASKS_ENABLED=true` unless
+`CLOUD_TASKS_WORKER_URL` and `CLOUD_TASKS_AUDIENCE` are already present on the
+service. `build_transcription_queue()` raises when the worker URL is missing,
+which makes every `/sessions/*` request return 500. Either apply this update
+only after a Cloud Build deploy has run the post-deploy step (see the note
+below), or include both variables in the same `--update-env-vars` value:
 
 ```bash
-export TRANSCRIPTION_ENV="CLOUD_TASKS_ENABLED=true,CLOUD_TASKS_PROJECT=${PROJECT_ID},CLOUD_TASKS_LOCATION=${REGION},CLOUD_TASKS_QUEUE=${QUEUE},CLOUD_TASKS_SERVICE_ACCOUNT_EMAIL=${INVOKER_SA},AUDIO_DIRECT_UPLOAD_ENABLED=false,TRANSCRIPTION_PROVIDER=sarvam"
+export TRANSCRIPTION_ENV="CLOUD_TASKS_ENABLED=true,CLOUD_TASKS_PROJECT=${PROJECT_ID},CLOUD_TASKS_LOCATION=${REGION},CLOUD_TASKS_QUEUE=${QUEUE},CLOUD_TASKS_SERVICE_ACCOUNT_EMAIL=${INVOKER_SA},CLOUD_TASKS_WORKER_URL=${SERVICE_URL}/internal/tasks/transcribe,CLOUD_TASKS_AUDIENCE=${SERVICE_URL},AUDIO_DIRECT_UPLOAD_ENABLED=false,TRANSCRIPTION_PROVIDER=sarvam"
 
 gcloud run services update "$SERVICE" \
   --region="$REGION" \
@@ -338,18 +370,25 @@ Verify:
 
 ```bash
 gcloud scheduler jobs describe transcription-reaper --location="$REGION" \
-  --format='yaml(schedule,httpTarget.uri,httpTarget.oidcToken)'
+  --format='yaml(state,schedule,status,httpTarget.uri,httpTarget.oidcToken.email)'
 
-# Force one run now and look for the reaper log line:
+# Force one run now. Scheduler does not retain the response body, so verify the
+# call through the Cloud Run request log (status 200).
 gcloud scheduler jobs run transcription-reaper --location="$REGION"
 gcloud logging read \
-  'resource.type="cloud_run_revision" AND textPayload:"event=transcription_reap"' \
-  --limit=5 --format='value(timestamp,textPayload)'
+  'resource.type="cloud_run_revision" AND httpRequest.requestUrl:"/internal/tasks/reap"' \
+  --limit=5 --format='value(timestamp,httpRequest.status,httpRequest.requestUrl)'
 ```
 
-Expected: `state: ENABLED`, the URI ends in `/internal/tasks/reap`, and a fresh
-`event=transcription_reap due_polls=... stale_submissions=... stale_queued=...`
-log line after the manual run. Reaper recovery timing:
+Expected: `state: ENABLED`, the URI ends in `/internal/tasks/reap`, and the
+manual run produces a Cloud Run request log with `httpRequest.status=200`.
+The endpoint returns `{"status":"success","due_polls":...}` but Scheduler does
+not keep response bodies. The job's `status.code` is `0`/blank after a
+successful attempt and non-zero after a failed one. The app also logs
+`event=transcription_reap` at INFO, but this app's loggers emit at WARNING by
+default, so do not expect that line in Cloud Logging.
+
+Reaper recovery timing:
 
 - **due polls** (`next_poll_at <= now`) are re-enqueued on the next run
   (≤ 2 minutes),
@@ -478,20 +517,28 @@ In a second terminal (requires `curl` and `jq`):
 ```bash
 API="http://127.0.0.1:8001"
 
-# 1. Therapist token (register once; use /auth/login on later runs)
+# 1. Therapist token. Register works on the first run; a re-run gets 409, so
+#    fall back to /auth/login.
 TOKEN=$(curl -s -X POST "$API/auth/register" \
   -H 'Content-Type: application/json' \
   -d '{"email":"e2e@example.com","password":"local-e2e-pass","name":"E2E Therapist"}' \
   | jq -r '.access_token')
+if [ "$TOKEN" = "null" ] || [ -z "$TOKEN" ]; then
+  TOKEN=$(curl -s -X POST "$API/auth/login" \
+    -H 'Content-Type: application/json' \
+    -d '{"email":"e2e@example.com","password":"local-e2e-pass"}' \
+    | jq -r '.access_token')
+fi
 
-# 2. Client and session
+# 2. Client and session. The create-session route returns the stored document
+#    under `.session`, whose Mongo id is `_id`.
 CLIENT_ID=$(curl -s -X POST "$API/clients/" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"E2E Client","phone":"0000000000"}' | jq -r '.id')
 
 SESSION_ID=$(curl -s -X POST "$API/sessions/" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d "{\"client_id\":\"${CLIENT_ID}\"}" | jq -r '.session.id')
+  -d "{\"client_id\":\"${CLIENT_ID}\"}" | jq -r '.session._id')
 
 # 3. Upload a short file (multipart path; direct upload stays disabled locally)
 TID=$(curl -s -X POST "$API/sessions/${SESSION_ID}/upload-audio" \
@@ -524,12 +571,9 @@ Expected:
   `artifact_id`.
 - The artifacts count is at least 1.
 
-Server-side log lines to confirm (`uvicorn` terminal):
-
-```
-event=transcription_task transcription_id=... outcome=poll_scheduled
-event=transcription_task transcription_id=... outcome=completed
-```
+The per-task `event=transcription_task` line is INFO and this app's loggers
+emit at WARNING by default, so do not expect it in the `uvicorn` terminal.
+Rely on the status transitions and the artifact response above.
 
 ---
 
@@ -540,15 +584,37 @@ Run in staging first. Use a short (< 10 s) audio file and a throwaway client.
 ### 9.1 Signed URL and browser PUT
 
 1. Deploy with `AUDIO_DIRECT_UPLOAD_ENABLED=true` on **staging only**.
-2. Log in to the staging frontend, create a client + session, and start an
-   upload. In DevTools → Network, confirm:
-   - `POST /api/sessions/{id}/audio-upload-url` returns
-     `{upload_url, gs_uri, transcription_id, expires_at}` (not `501`).
-   - The `PUT` to `storage.googleapis.com` (or `storage.cloud.google.com`) is
-     `200`, with request headers `Content-Type: audio/*` and
-     `x-goog-content-length-range: 0,<file.size>`.
-   - `POST .../finalize` returns `202` with `transcription_status: "queued"`.
-3. If the PUT fails, check §5 (CORS + signed header) before anything else.
+2. Create a client + session, then request the signed URL. The declared
+   `size_bytes` is signed into `x-goog-content-length-range`, so the PUT must
+   repeat the exact same value:
+
+   ```bash
+   SIZE=$(wc -c < short.wav)
+   curl -s -X POST "$SERVICE_URL/sessions/$SESSION_ID/audio-upload-url" \
+     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+     -d "{\"filename\":\"short.wav\",\"content_type\":\"audio/wav\",\"size_bytes\":$SIZE}" \
+     | tee /tmp/upload-url.json
+
+   UPLOAD_URL=$(jq -r '.upload_url' /tmp/upload-url.json)
+   TID=$(jq -r '.transcription_id' /tmp/upload-url.json)
+
+   curl -i -X PUT "$UPLOAD_URL" \
+     -H "Content-Type: audio/wav" \
+     -H "x-goog-content-length-range: 0,$SIZE" \
+     --data-binary @short.wav
+   ```
+
+   Expected: the POST returns `{upload_url, gs_uri, transcription_id,
+   expires_at}` (not `501`); the PUT returns `200`. The header value must be
+   exactly `0,$SIZE` and match the `size_bytes` that was signed — otherwise
+   GCS returns `403 SignatureDoesNotMatch`.
+3. Repeat through the browser: the frontend sends
+   `{filename, content_type, size_bytes}` to the upload-url endpoint and its
+   PUT sends `Content-Type: audio/*` plus
+   `x-goog-content-length-range: 0,${file.size}`. In DevTools → Network,
+   confirm the same POST/PUT statuses.
+4. `POST .../finalize` returns `202` with `transcription_status: "queued"`.
+5. If the PUT fails, check §5 (CORS + signed header) before anything else.
 
 ### 9.2 Status progression
 
@@ -565,21 +631,35 @@ returned by `GET /sessions/{session_id}/transcript`.
 ### 9.3 Cloud Tasks executions
 
 ```bash
-gcloud tasks list --queue="$QUEUE" --location="$REGION" --limit=50
 gcloud tasks queues describe "$QUEUE" --location="$REGION" \
   --format='yaml(state,stats)'
+gcloud tasks list --queue="$QUEUE" --location="$REGION" --limit=50
 ```
 
-Expected: the submit task and subsequent poll tasks appear for the queue; each
-execution posts to `/internal/tasks/transcribe` with an OIDC token. Tasks are
-deleted after a successful (204) handler, so a fast job may show no pending
-tasks — also check Cloud Run logs:
+Expected: the queue is `RUNNING`, and while a job is active the submit task and
+subsequent poll tasks appear. Each execution posts to
+`/internal/tasks/transcribe` with an OIDC token. Tasks are deleted after a
+successful handler, so a fast job may leave nothing pending. Verify delivery
+through Cloud Run request logs rather than the app's INFO log lines (this app's
+loggers emit at WARNING by default):
 
 ```bash
 gcloud logging read \
-  'resource.type="cloud_run_revision" AND textPayload:"event=transcription_task"' \
-  --limit=20 --format='value(timestamp,textPayload)'
+  'resource.type="cloud_run_revision" AND httpRequest.requestUrl:"/internal/tasks/transcribe"' \
+  --limit=20 --format='value(timestamp,httpRequest.status)'
 ```
+
+Expected: `httpRequest.status=204` for each task call. If a task is still
+pending, pick its name from `gcloud tasks list` and inspect the result:
+
+```bash
+gcloud tasks describe "<task-name>" --queue="$QUEUE" --location="$REGION" \
+  --format='yaml(dispatchCount,responseCount,lastAttempt.responseStatus)'
+```
+
+`responseCount` incrementing with `lastAttempt.responseStatus: 204` means the
+worker accepted the step; a non-2xx status means the handler failed and the
+queue retries it (up to `maxAttempts`).
 
 ### 9.4 Failure and retry path
 
@@ -606,25 +686,44 @@ gcloud run services update "$SERVICE" --region="$REGION" \
 
 ### 9.5 Reaper recovery
 
-With a real job in `provider_processing`, delete one of its pending poll tasks:
+Keep a known transcription in `provider_processing` (`TID` from §9.1 or the
+upload response) and find **its** pending poll task by matching the task body —
+do not delete an arbitrary first task:
 
 ```bash
-TASK_NAME=$(gcloud tasks list --queue="$QUEUE" --location="$REGION" \
-  --format='value(name)' | head -n 1)
-gcloud tasks delete "$TASK_NAME" --queue="$QUEUE" --location="$REGION"
+TASK_NAME=""
+for TASK in $(gcloud tasks list --queue="$QUEUE" --location="$REGION" \
+  --format='value(name)'); do
+  BODY=$(gcloud tasks describe "$TASK" --queue="$QUEUE" --location="$REGION" \
+    --format='value(httpRequest.body)' | base64 -d 2>/dev/null || true)
+  if echo "$BODY" | grep -q "$TID"; then
+    TASK_NAME="$TASK"
+    break
+  fi
+done
+[ -n "$TASK_NAME" ] && gcloud tasks delete "$TASK_NAME" \
+  --queue="$QUEUE" --location="$REGION"
 ```
 
-Do not retry the task manually. Within ~2 minutes the reaper (Cloud Scheduler)
-should list the job as a due poll and enqueue a replacement; the transcription
-then completes normally. Confirm with:
+The task body is base64-encoded JSON `{"transcription_id": "..."}`. If no task
+is found, the poll has not been scheduled yet or another poll already ran.
+
+Do not retry the task manually. Within ~2 minutes the reaper should enqueue a
+replacement for the due poll, and the transcription should finish. Confirm:
 
 ```bash
+# Scheduler job state and last execution result
+gcloud scheduler jobs describe transcription-reaper --location="$REGION" \
+  --format='yaml(state,status,lastAttemptTime)'
+
+# The reaper's HTTP call reached Cloud Run (status 200)
 gcloud logging read \
-  'resource.type="cloud_run_revision" AND textPayload:"event=transcription_reap"' \
-  --limit=10 --format='value(timestamp,textPayload)'
+  'resource.type="cloud_run_revision" AND httpRequest.requestUrl:"/internal/tasks/reap"' \
+  --limit=10 --format='value(timestamp,httpRequest.status)'
 ```
 
-and the transcription's final `completed` status.
+plus a new poll task for `$TID` (repeat the loop above) and the
+transcription's final `completed` status.
 
 ### 9.6 Alert
 
@@ -666,6 +765,13 @@ Rollback:
 - **Cloud Tasks regression:** set `CLOUD_TASKS_ENABLED=false` to run jobs
   in-process again (local/dev fallback; not recommended in production, because
   the job loop lives in the request process and can be lost on scale-down).
+  **Security warning:** with `CLOUD_TASKS_ENABLED=false`,
+  `verify_internal_task()` returns early, so `/internal/tasks/transcribe` and
+  `/internal/tasks/reap` are unauthenticated. Never leave that exposed on a
+  public service: pair it with restricting public access to those paths (Cloud
+  Run IAM at the service, ingress rules, or an authenticated proxy) or another
+  auth mechanism, and revert to `CLOUD_TASKS_ENABLED=true` as soon as the
+  regression is fixed.
 - **Code rollback:** the queue, scheduler, IAM, CORS, and metric changes are
   additive and do not need to be reverted for an application rollback.
 
@@ -698,8 +804,7 @@ operator in a staging project before production rollout:
 - [ ] Alert policy creation, notification channel delivery, and the actual
       firing test (§7, §9.6).
 - [ ] Local E2E (§8) was not executed as part of Task 10; it requires MongoDB
-      and GCS credentials and was verified separately by the existing test
-      suite only.
+      and GCS credentials.
 - [ ] Cloud E2E checklist (§9) in its entirety.
 
 Known gaps / caveats:

@@ -18,7 +18,7 @@ steps:
     - 'asia-south1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/empathy-backend:$COMMIT_SHA'
     - '--region'
     - 'asia-south1'
-    # Long enough for a cold start and traffic migration on a slow deploy day.
+    # Cloud Run request timeout for the service (30 minutes), not a deploy timeout.
     - '--timeout=1800'
 
   # Point Cloud Tasks at the URL Cloud Run assigned to this service. The OIDC
@@ -27,7 +27,7 @@ steps:
   #
   # `$$` is Cloud Build's escape for a literal `$`, so bash expands these
   # variables rather than Cloud Build's substitution engine. No secrets are set
-  # here: database/API/JWT values come from Secret Manager at deploy time.
+  # here; secrets are configured on the service out-of-band.
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: 'bash'
     args:
